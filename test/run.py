@@ -483,6 +483,55 @@ deep
     assert out == expected, f"Mismatch:\n{out}"
 
 
+def test_chinese_nested_lists_footnotes_and_cite():
+    ast = doc(
+        [
+            {"t": "Header", "c": [1, attr("sec-zh"), [s("中文标题"), SP, {"t": "Emph", "c": [s("斜体")]}]]},
+            para(
+                s("中文"), {"t": "Emph", "c": [s("强调")]}, s("和"), {"t": "Strong", "c": [s("加粗")]}, s("。"),
+                {"t": "Cite", "c": [[{"citationId": "euclid", "citationPrefix": [], "citationSuffix": [], "citationMode": {"t": "AuthorInText"}, "citationNoteNum": 1, "citationHash": 0}], [s("Euclid ("), {"t": "Link", "c": [attr(), [s("1908")], ["#ref-euclid", ""]]}, s(")")]]},
+                {"t": "Note", "c": [para(s("外层脚注"), {"t": "Note", "c": [para(s("内层脚注"))]})]},
+            ),
+            {"t": "BulletList", "c": [
+                [
+                    para(s("Outer")),
+                    {"t": "BulletList", "c": [[plain(s("Inner"))]]},
+                    {"t": "OrderedList", "c": [[2, {"t": "Decimal"}, {"t": "Period"}], [[plain(s("Two"))]]]},
+                ]
+            ]},
+            {"t": "Div", "c": [attr("refs", ["references"]), [
+                {"t": "Div", "c": [attr("ref-euclid", ["csl-entry"]), [para(s("Euclid. 1908."))]]},
+            ]]},
+        ],
+        meta={"title": meta_str("中文文档")},
+    )
+    out = run_writer(VERSO, ast, filename="zh.json")
+    expected = """# 中文标题 _斜体_
+%%%
+tag := "/zh#sec-zh"
+%%%
+
+中文_强调_和*加粗*。Euclid ({ref "/zh#ref-euclid" (domain := pandocAnchor)}[1908])[^1]
+
+- Outer
+
+  - Inner
+
+  2. Two
+
+::::div "refs" +references
+:::div "ref-euclid" +«csl-entry»
+Euclid. 1908.
+:::
+::::
+
+[^1]: 外层脚注[^2]
+
+[^2]: 内层脚注
+"""
+    assert out == expected, f"Mismatch:\n{out}"
+
+
 def main():
     tests = [
         test_blocks_and_inlines,
@@ -496,6 +545,7 @@ def main():
         test_emph_strong_whitespace_and_empty,
         test_latex_amsthm_end_to_end,
         test_nested_fences_and_multiline_list_items,
+        test_chinese_nested_lists_footnotes_and_cite,
     ]
     for fn in tests:
         fn()
