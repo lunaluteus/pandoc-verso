@@ -1,0 +1,728 @@
+-- Pandoc 3 Custom Lua Writer for Lean Verso (Layer 1: generic Pandoc AST -> Verso).
+--
+-- Usage:
+--   pandoc --from=json --to=verso.lua notes.json
+--   pandoc --from=json --to=verso.lua --standalone notes.json
+--
+-- This file also returns a module table so Layer 2 writers (such as
+-- `verso-blueprint.lua`) can compose it via `dofile(...)`.
+
+local M = {}
+
+local DOC_EXTENSIONS = {
+  [".json"] = true,
+  [".qmd"] = true,
+  [".md"] = true,
+  [".markdown"] = true,
+  [".tex"] = true,
+  [".html"] = true,
+  [".htm"] = true,
+}
+
+local function unescape_url(s)
+  return (s:gsub("%%(%x%x)", function(h)
+    return string.char(tonumber(h, 16))
+  end))
+end
+
+local function is_local_url(url)
+  return not url:match("^[%a][%w.+%-]*:") and url:sub(1, 2) ~= "//"
+end
+
+local function normalize_path(path)
+  local parts = {}
+  for part in path:gmatch("[^/]+") do
+    if part == ".." then
+      assert(#parts > 0, "path escapes bundle root: " .. path)
+      table.remove(parts)
+    elseif part ~= "." then
+      parts[#parts + 1] = part
+    end
+  end
+  return table.concat(parts, "/")
+end
+
+local function doc_root_path(file)
+  if not file or file == "" then
+    return "/document"
+  end
+  local clean = normalize_path(file)
+  local stem, ext = pandoc.path.split_extension(clean)
+  if DOC_EXTENSIONS[ext] then
+    clean = stem
+  end
+  return "/" .. clean
+end
+
+local function resolve_rel(base_file, target)
+  if target:sub(1, 1) == "/" then
+    return normalize_path(target)
+  end
+  local dir = base_file and pandoc.path.directory(base_file) or ""
+  if dir == "." or dir == "" then
+    return normalize_path(target)
+  end
+  return normalize_path(dir .. "/" .. target)
+end
+
+local function quote_lean_string(s)
+  return pandoc.json.encode(s)
+end
+
+local function quote_ident(name)
+  if name:match("^[%a_][%w_]*$") then
+    return name
+  end
+  assert(not name:find("»", 1, true), "cannot quote Verso identifier containing '»': " .. name)
+  return "«" .. name .. "»"
+end
+
+local function is_attributed(attr, ignored_classes)
+  if attr.identifier ~= "" then
+    return true
+  end
+  for _, cls in ipairs(attr.classes) do
+    if not (ignored_classes and ignored_classes[cls]) then
+      return true
+    end
+  end
+  for _ in pairs(attr.attributes) do
+    return true
+  end
+  return false
+end
+
+local function format_attrs(attr, ignored_classes)
+  local args = {}
+  if attr.identifier ~= "" then
+    args[#args + 1] = quote_lean_string(attr.identifier)
+  end
+  for _, cls in ipairs(attr.classes) do
+    if not (ignored_classes and ignored_classes[cls]) then
+      args[#args + 1] = "+" .. quote_ident(cls)
+    end
+  end
+  local named = {}
+  for k, v in pairs(attr.attributes) do
+    assert(not k:lower():match("^on"), "unsupported event handler attribute: " .. k)
+    named[#named + 1] = "(" .. quote_ident(k) .. " := " .. quote_lean_string(v) .. ")"
+  end
+  table.sort(named)
+  for _, item in ipairs(named) do
+    args[#args + 1] = item
+  end
+  return #args > 0 and (" " .. table.concat(args, " ")) or ""
+end
+
+local function make_directive(header, body)
+  local fence_len = 3
+  if body ~= "" then
+    for colons in ("\n" .. body):gmatch("\n[ \t]*(:+)") do
+      fence_len = math.max(fence_len, #colons + 1)
+    end
+  end
+  local fence = string.rep(":", fence_len)
+  if body == "" then
+    return fence .. header .. "\n" .. fence
+  end
+  return fence .. header .. "\n" .. body .. "\n" .. fence
+end
+
+local function make_role(header, content)
+  return "{" .. header .. "}[" .. content .. "]"
+end
+
+local function escape_verso_text(s)
+  return (s:gsub("[\\*_%`%[%]%{%}%$]", "\\%0"))
+end
+
+local function escape_line_start(text)
+  -- Escape leading characters that start a Verso block construct.
+  if text:match("^#") or text:match("^>") or text:match("^:") or text:match("^%%") then
+    return "\\" .. text
+  end
+  if text:match("^[-+*] ") or text:match("^[-+*]$") then
+    return "\\" .. text
+  end
+  local digits, rest = text:match("^(%d+)(%..*)$")
+  if digits and (rest:match("^%. ") or rest == ".") then
+    return digits .. "\\" .. rest
+  end
+  return text
+end
+
+local function fence_backticks(text)
+  local longest = 0
+  for run in text:gmatch("`+") do
+    longest = math.max(longest, #run)
+  end
+  local fence = string.rep("`", longest + 1)
+  local needs_pad = text:sub(1, 1) == "`" or text:sub(-1) == "`"
+    or (text ~= "" and (text:sub(1, 1) == " " or text:sub(-1) == " "))
+  if needs_pad then
+    return fence .. " " .. text .. " " .. fence
+  end
+  return fence .. text .. fence
+end
+
+local function code_block(text)
+  local longest = 2
+  for run in ("\n" .. text):gmatch("\n[ \t]*(`+)") do
+    longest = math.max(longest, #run)
+  end
+  local fence = string.rep("`", longest + 1)
+  local body = text:gsub("\n+$", "")
+  if body == "" then
+    return fence .. "\n" .. fence
+  end
+  return fence .. "\n" .. body .. "\n" .. fence
+end
+
+local function escape_url(url)
+  return (url:gsub("[()%s]", function(c)
+    return string.format("%%%02X", string.byte(c))
+  end))
+end
+
+local function indent_lines(text, prefix)
+  local lines = {}
+  for line in (text .. "\n"):gmatch("(.-)\n") do
+    if line == "" then
+      lines[#lines + 1] = ""
+    else
+      lines[#lines + 1] = prefix .. line
+    end
+  end
+  return table.concat(lines, "\n")
+end
+
+M.helpers = {
+  DOC_EXTENSIONS = DOC_EXTENSIONS,
+  unescape_url = unescape_url,
+  is_local_url = is_local_url,
+  normalize_path = normalize_path,
+  doc_root_path = doc_root_path,
+  resolve_rel = resolve_rel,
+  quote_lean_string = quote_lean_string,
+  quote_ident = quote_ident,
+  is_attributed = is_attributed,
+  format_attrs = format_attrs,
+  make_directive = make_directive,
+  make_role = make_role,
+  escape_verso_text = escape_verso_text,
+  escape_line_start = escape_line_start,
+  fence_backticks = fence_backticks,
+  code_block = code_block,
+  escape_url = escape_url,
+  indent_lines = indent_lines,
+}
+
+--- Build a Pandoc Writer function.
+-- `overrides` may supply:
+--   - `init(ctx)`: initialize layer-specific fields on `ctx`
+--   - `Block`: table of `[tag] = function(block, ctx, super)`
+--   - `Inline`: table of `[tag] = function(inline, ctx, super)`
+--   - `resolve_link(target, ctx, super)`: customize document-link rendering
+function M.make_writer(overrides)
+  overrides = overrides or {}
+  local block_overrides = overrides.Block or {}
+  local inline_overrides = overrides.Inline or {}
+
+  return function(doc, opts)
+    local input_file = PANDOC_STATE.input_files[1]
+    local meta_doc_path = doc.meta["doc-path"] and pandoc.utils.stringify(doc.meta["doc-path"])
+    local doc_path = meta_doc_path and ("/" .. normalize_path(meta_doc_path)) or doc_root_path(input_file)
+    local title = doc.meta.title and pandoc.utils.stringify(doc.meta.title)
+      or (input_file and pandoc.path.split_extension(pandoc.path.filename(input_file)) or "Document")
+
+    local ctx = {
+      input_file = input_file,
+      doc_path = doc_path,
+      title = title,
+      opts = opts,
+      notes = {},
+      header_stack = {},
+      top_level = true,
+    }
+    if overrides.init then
+      overrides.init(ctx)
+    end
+
+    local render_blocks, render_block, render_inlines, render_inline
+
+    local function resolve_reference(url)
+      if not is_local_url(url) or url:find("?", 1, true) then
+        return nil
+      end
+      local raw_path, raw_frag = url:match("^([^#]*)#?(.*)$")
+      local fragment = unescape_url(raw_frag)
+      local target_doc = ctx.doc_path
+      if raw_path ~= "" then
+        local decoded = unescape_url(raw_path)
+        local resolved = resolve_rel(ctx.input_file, decoded)
+        if raw_path:sub(-1) == "/" then
+          resolved = resolved == "" and "index" or (resolved .. "/index")
+          target_doc = "/" .. resolved
+        else
+          local stem, ext = pandoc.path.split_extension(resolved)
+          if ext == "" or ext == ".html" or ext == ".htm" then
+            if ext == "" and not pandoc.path.exists(stem .. ".json") then
+              return nil
+            end
+            target_doc = "/" .. stem
+          elseif DOC_EXTENSIONS[ext] then
+            target_doc = "/" .. stem
+          else
+            return nil
+          end
+        end
+      end
+      return {
+        doc = target_doc,
+        fragment = fragment,
+      }
+    end
+
+    local function default_link_ref(ref, shown)
+      if ref.fragment == "" then
+        return make_role("ref " .. quote_lean_string(ref.doc .. "#"), shown)
+      end
+      local prefix = ref.fragment:match("^([a-z]+)[:-].+")
+      if prefix == "sec" then
+        return make_role("ref " .. quote_lean_string(ref.doc .. "#" .. ref.fragment), shown)
+      end
+      return make_role(
+        "ref " .. quote_lean_string(ref.doc .. "#" .. ref.fragment) .. " (domain := pandocAnchor)",
+        shown
+      )
+    end
+
+    local function asset_url(url)
+      if not is_local_url(url) then
+        return url
+      end
+      local path, suffix = url:match("^([^?#]*)(.*)$")
+      if path == "" then
+        return url
+      end
+      return "/" .. resolve_rel(ctx.input_file, unescape_url(path)) .. suffix
+    end
+
+    local function wrap_span(attr, content, ignored_classes)
+      if not is_attributed(attr, ignored_classes) then
+        return content
+      end
+      return make_role("span" .. format_attrs(attr, ignored_classes), content)
+    end
+
+    local function wrap_div(attr, content, ignored_classes)
+      if not is_attributed(attr, ignored_classes) then
+        return content
+      end
+      return make_directive("div" .. format_attrs(attr, ignored_classes), content)
+    end
+
+    local base_inlines = {
+      Str = function(el)
+        return escape_verso_text(el.text)
+      end,
+      Space = function()
+        return " "
+      end,
+      SoftBreak = function()
+        return " "
+      end,
+      LineBreak = function()
+        return " "
+      end,
+      Emph = function(el)
+        return "_" .. render_inlines(el.content) .. "_"
+      end,
+      Strong = function(el)
+        return "*" .. render_inlines(el.content) .. "*"
+      end,
+      Code = function(el)
+        return wrap_span(el.attr, fence_backticks(el.text))
+      end,
+      RawInline = function(el)
+        return fence_backticks(el.text)
+      end,
+      Math = function(el)
+        local prefix = el.mathtype == "DisplayMath" and "$$" or "$"
+        return prefix .. fence_backticks(el.text)
+      end,
+      Quoted = function(el)
+        local inner = render_inlines(el.content)
+        if el.quotetype == "SingleQuote" then
+          return "‘" .. inner .. "’"
+        end
+        return "“" .. inner .. "”"
+      end,
+      Cite = function(el)
+        return render_inlines(el.content)
+      end,
+      Span = function(el)
+        return wrap_span(el.attr, render_inlines(el.content))
+      end,
+      Superscript = function(el)
+        return render_inlines(el.content)
+      end,
+      Subscript = function(el)
+        return render_inlines(el.content)
+      end,
+      Strikeout = function(el)
+        return render_inlines(el.content)
+      end,
+      Underline = function(el)
+        return render_inlines(el.content)
+      end,
+      SmallCaps = function(el)
+        return render_inlines(el.content)
+      end,
+      Image = function(el)
+        local alt = el.attributes.alt or pandoc.utils.stringify(el.caption)
+        local url = asset_url(el.src)
+        local rendered = "![" .. escape_verso_text(alt) .. "](" .. escape_url(url) .. ")"
+        local attr = el.attr:clone()
+        -- Drop image-only presentation attributes when deciding whether to wrap in {span}.
+        attr.attributes.alt = nil
+        attr.attributes["fig-alt"] = nil
+        attr.attributes.width = nil
+        attr.attributes.height = nil
+        if el.title ~= "" then
+          attr.attributes.title = el.title
+        end
+        return wrap_span(attr, rendered)
+      end,
+      Link = function(el)
+        local shown = render_inlines(el.content)
+        local ref = resolve_reference(el.target)
+        local rendered
+        if ref then
+          if overrides.resolve_link then
+            rendered = overrides.resolve_link(ref, shown, ctx, default_link_ref)
+          else
+            rendered = default_link_ref(ref, shown)
+          end
+        else
+          local url = asset_url(el.target)
+          rendered = "[" .. shown .. "](" .. escape_url(url) .. ")"
+        end
+        local attr = el.attr:clone()
+        if el.title ~= "" then
+          attr.attributes.title = el.title
+        end
+        return wrap_span(attr, rendered, { ["quarto-xref"] = true })
+      end,
+      Note = function(el)
+        local idx = #ctx.notes + 1
+        ctx.notes[idx] = "" -- Reserve index before rendering nested notes.
+        local prev_top = ctx.top_level
+        ctx.top_level = false
+        local parts = {}
+        local function flatten_blocks(blocks)
+          for _, b in ipairs(blocks) do
+            if b.t == "Para" or b.t == "Plain" then
+              local s = render_inlines(b.content)
+              if s ~= "" then
+                parts[#parts + 1] = s
+              end
+            elseif b.t == "Div" or b.t == "BlockQuote" or b.t == "Figure" then
+              flatten_blocks(b.content)
+            elseif b.t == "LineBlock" then
+              for _, line in ipairs(b.content) do
+                local s = render_inlines(line)
+                if s ~= "" then
+                  parts[#parts + 1] = s
+                end
+              end
+            else
+              local s = render_block(b)
+              if s ~= "" then
+                parts[#parts + 1] = (s:gsub("\n+", " "))
+              end
+            end
+          end
+        end
+        flatten_blocks(el.content)
+        ctx.top_level = prev_top
+        ctx.notes[idx] = table.concat(parts, " ")
+        return "[^" .. tostring(idx) .. "]"
+      end,
+    }
+
+    render_inline = function(el)
+      local base = base_inlines[el.t]
+      local override = inline_overrides[el.t]
+      if override then
+        return override(el, ctx, base)
+      end
+      assert(base, "unsupported Pandoc Inline: " .. tostring(el.t))
+      return base(el)
+    end
+
+    render_inlines = function(inlines)
+      local out = {}
+      for _, el in ipairs(inlines) do
+        out[#out + 1] = render_inline(el)
+      end
+      return table.concat(out)
+    end
+
+    local function render_list_item(blocks, marker, cont_indent)
+      local prev_top = ctx.top_level
+      ctx.top_level = false
+      local rendered = {}
+      for _, b in ipairs(blocks) do
+        local s = render_block(b)
+        if s ~= "" then
+          rendered[#rendered + 1] = s
+        end
+      end
+      ctx.top_level = prev_top
+      if #rendered == 0 then
+        return marker
+      end
+      local first = rendered[1]
+      local out
+      if first:find("\n", 1, true) then
+        out = marker .. "\n" .. indent_lines(first, cont_indent)
+      else
+        out = marker .. " " .. first
+      end
+      for i = 2, #rendered do
+        out = out .. "\n\n" .. indent_lines(rendered[i], cont_indent)
+      end
+      return out
+    end
+
+    local function render_table_body(tbl)
+      assert(
+        #tbl.bodies == 1 and #tbl.head.rows <= 1 and #tbl.foot.rows == 0
+          and #tbl.bodies[1].head == 0 and tbl.bodies[1].row_head_columns == 0,
+        ctx.doc_path .. ": unsupported table layout (multiple bodies, multi-row header, footer, or row headers)"
+      )
+      local rows = {}
+      local function append_rows(source)
+        for _, row in ipairs(source) do
+          assert(#row.cells == #tbl.colspecs, ctx.doc_path .. ": non-rectangular table")
+          rows[#rows + 1] = "*"
+          for _, cell in ipairs(row.cells) do
+            assert(cell.row_span == 1 and cell.col_span == 1, ctx.doc_path .. ": spanning table cell is unsupported")
+            local body = render_blocks(cell.contents, false)
+            if body:find("\n", 1, true) then
+              rows[#rows + 1] = "  *\n" .. indent_lines(body, "    ")
+            elseif body == "" then
+              rows[#rows + 1] = "  *"
+            else
+              rows[#rows + 1] = "  * " .. body
+            end
+          end
+        end
+      end
+      append_rows(tbl.head.rows)
+      append_rows(tbl.bodies[1].body)
+      assert(#rows > 0, ctx.doc_path .. ": empty table")
+      local header = #tbl.head.rows == 1 and "table +header" or "table"
+      return make_directive(header, table.concat(rows, "\n"))
+    end
+
+    local base_blocks = {
+      Plain = function(el)
+        return escape_line_start(render_inlines(el.content))
+      end,
+      Para = function(el)
+        return escape_line_start(render_inlines(el.content))
+      end,
+      LineBlock = function(el)
+        local paras = {}
+        for _, line in ipairs(el.content) do
+          local s = escape_line_start(render_inlines(line))
+          if s ~= "" then
+            paras[#paras + 1] = s
+          end
+        end
+        return table.concat(paras, "\n\n")
+      end,
+      CodeBlock = function(el)
+        return wrap_div(el.attr, code_block(el.text))
+      end,
+      RawBlock = function(el)
+        return code_block(el.text)
+      end,
+      BlockQuote = function(el)
+        local body = render_blocks(el.content, false)
+        local lines = {}
+        for line in (body .. "\n"):gmatch("(.-)\n") do
+          lines[#lines + 1] = line == "" and ">" or ("> " .. line)
+        end
+        return table.concat(lines, "\n")
+      end,
+      BulletList = function(el)
+        local items = {}
+        for _, item in ipairs(el.content) do
+          items[#items + 1] = render_list_item(item, "-", "  ")
+        end
+        return table.concat(items, "\n")
+      end,
+      OrderedList = function(el)
+        local start = el.start or 1
+        local items = {}
+        for i, item in ipairs(el.content) do
+          local marker = tostring(start + i - 1) .. "."
+          items[#items + 1] = render_list_item(item, marker, string.rep(" ", #marker + 1))
+        end
+        return table.concat(items, "\n")
+      end,
+      DefinitionList = function(el)
+        local entries = {}
+        for _, item in ipairs(el.content) do
+          local term = render_inlines(item[1])
+          local defs = {}
+          for _, def_blocks in ipairs(item[2]) do
+            local rendered = render_blocks(def_blocks, false)
+            if rendered ~= "" then
+              defs[#defs + 1] = indent_lines(rendered, "  ")
+            end
+          end
+          entries[#entries + 1] = ": " .. term .. "\n\n" .. table.concat(defs, "\n\n")
+        end
+        return table.concat(entries, "\n\n")
+      end,
+      Header = function(el)
+        local text = render_inlines(el.content)
+        if not ctx.top_level then
+          return wrap_span(el.attr, "*" .. text .. "*")
+        end
+        while #ctx.header_stack > 0 and ctx.header_stack[#ctx.header_stack] >= el.level do
+          table.remove(ctx.header_stack)
+        end
+        ctx.header_stack[#ctx.header_stack + 1] = el.level
+        local out = string.rep("#", #ctx.header_stack) .. " " .. text
+        local meta_lines = {}
+        if el.identifier ~= "" then
+          meta_lines[#meta_lines + 1] = "tag := " .. quote_lean_string(ctx.doc_path .. "#" .. el.identifier)
+        end
+        if el.classes:includes("unnumbered") then
+          meta_lines[#meta_lines + 1] = "number := false"
+        end
+        if #meta_lines > 0 then
+          out = out .. "\n%%%\n" .. table.concat(meta_lines, "\n") .. "\n%%%"
+        end
+        return out
+      end,
+      HorizontalRule = function()
+        return ""
+      end,
+      Div = function(el)
+        local body = render_blocks(el.content, false)
+        return wrap_div(el.attr, body)
+      end,
+      Figure = function(el)
+        local parts = {}
+        local content_str = render_blocks(el.content, false)
+        if content_str ~= "" then
+          parts[#parts + 1] = content_str
+        end
+        if el.caption and el.caption.long and #el.caption.long > 0 then
+          local cap_str = render_blocks(el.caption.long, false)
+          if cap_str ~= "" then
+            parts[#parts + 1] = cap_str
+          end
+        end
+        return wrap_div(el.attr, table.concat(parts, "\n\n"))
+      end,
+      Table = function(el)
+        local parts = {}
+        if el.caption and el.caption.long and #el.caption.long > 0 then
+          local cap_str = render_blocks(el.caption.long, false)
+          if cap_str ~= "" then
+            parts[#parts + 1] = cap_str
+          end
+        end
+        parts[#parts + 1] = render_table_body(el)
+        return wrap_div(el.attr, table.concat(parts, "\n\n"))
+      end,
+    }
+
+    render_block = function(el)
+      local base = base_blocks[el.t]
+      local override = block_overrides[el.t]
+      if override then
+        return override(el, ctx, base)
+      end
+      assert(base, "unsupported Pandoc Block: " .. tostring(el.t))
+      return base(el)
+    end
+
+    render_blocks = function(blocks, is_top)
+      local prev_top = ctx.top_level
+      if is_top ~= nil then
+        ctx.top_level = is_top
+      end
+      local out = {}
+      for _, b in ipairs(blocks) do
+        local s = render_block(b)
+        if s ~= "" then
+          out[#out + 1] = s
+        end
+      end
+      ctx.top_level = prev_top
+      return table.concat(out, "\n\n")
+    end
+
+    ctx.render_blocks = render_blocks
+    ctx.render_block = render_block
+    ctx.render_inlines = render_inlines
+    ctx.render_inline = render_inline
+
+    local body = render_blocks(doc.blocks, true)
+
+    if #ctx.notes > 0 then
+      local defs = {}
+      for i, note_body in ipairs(ctx.notes) do
+        defs[#defs + 1] = "[^" .. tostring(i) .. "]: " .. note_body
+      end
+      if body ~= "" then
+        body = body .. "\n\n" .. table.concat(defs, "\n\n")
+      else
+        body = table.concat(defs, "\n\n")
+      end
+    end
+
+    if opts and opts.template then
+      local header
+      if overrides.standalone_header then
+        header = overrides.standalone_header(ctx)
+      else
+        header = table.concat({
+          "import PandocVerso.Markup",
+          "",
+          "open Verso.Genre Verso.Genre.Manual PandocVerso",
+          "",
+          "set_option pandocVerso.anchorPrefix " .. quote_lean_string(ctx.doc_path .. "#"),
+          "",
+          "#doc (Manual) " .. quote_lean_string(ctx.title) .. " =>",
+          "%%%",
+          "tag := " .. quote_lean_string(ctx.doc_path .. "#"),
+          "%%%",
+        }, "\n")
+      end
+      if body ~= "" then
+        return header .. "\n\n" .. body .. "\n"
+      end
+      return header .. "\n"
+    end
+
+    return body ~= "" and (body .. "\n") or ""
+  end
+end
+
+-- Default Pandoc Custom Writer entry points (Layer 1: generic Verso).
+function Template()
+  return "$body$"
+end
+
+Writer = M.make_writer()
+
+return M
