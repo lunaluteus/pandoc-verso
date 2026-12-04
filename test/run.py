@@ -337,6 +337,90 @@ def test_error_cases():
     err = run_writer(BLUEPRINT, doc([{"t": "Div", "c": [attr("", ["proof"]), [para(s("x"))]]}]), expect_fail=True)
     assert "proof has no preceding statement" in err, err
 
+    # Spanning table cell
+    spanning_tbl = {
+        "t": "Table",
+        "c": [
+            attr(),
+            [None, []],
+            [[{"t": "AlignDefault"}, {"t": "ColWidthDefault"}]],
+            [attr(), []],
+            [[attr(), 0, [], [[attr(), [[attr(), {"t": "AlignDefault"}, 2, 1, [plain(s("span"))]]]]]]],
+            [attr(), []],
+        ],
+    }
+    err = run_writer(VERSO, doc([spanning_tbl]), expect_fail=True)
+    assert "spanning table cell" in err, err
+
+    # Event handler attribute rejected
+    err = run_writer(VERSO, doc([{"t": "Div", "c": [attr("", [], [["onclick", "alert(1)"]]), [para(s("x"))]]}]), expect_fail=True)
+    assert "event handler" in err, err
+
+
+def test_relative_parent_links_and_stdin_doc_path():
+    ast = doc([
+        para(
+            {"t": "Link", "c": [attr(), [s("up")], ["../notes.qmd#lem-zero", ""]]},
+            SP,
+            {"t": "Link", "c": [attr(), [s("root")], ["/intro.qmd#sec-a", ""]]},
+            SP,
+            {"t": "Link", "c": [attr(), [s("wiki")], ["https://en.wikipedia.org/wiki/Ring_(mathematics)", ""]]},
+        )
+    ])
+    out = run_writer(BLUEPRINT, ast, filename="sub/reading.json")
+    assert out == (
+        '{bpref "lem-zero"}[up] '
+        '{ref "/intro#sec-a"}[root] '
+        '[wiki](https://en.wikipedia.org/wiki/Ring_%28mathematics%29)\n'
+    ), out
+
+    # Stdin with -M doc-path override
+    cmd = pandoc_cmd()
+    proc = subprocess.run(
+        [*cmd, "--from=markdown", f"--to={VERSO}", "--standalone", "-M", "doc-path=ch2/custom"],
+        input="# Hi {#sec-hi}\n",
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=True,
+    )
+    assert 'set_option pandocVerso.anchorPrefix "/ch2/custom#"' in proc.stdout, proc.stdout
+    assert 'tag := "/ch2/custom#sec-hi"' in proc.stdout, proc.stdout
+
+
+def test_nested_fences_and_multiline_list_items():
+    ast = doc([
+        {"t": "CodeBlock", "c": [attr("cb"), "```lean\n#check 1\n```\n"]},
+        {"t": "Div", "c": [attr("outer", ["a"]), [
+            {"t": "Div", "c": [attr("mid", ["b"]), [
+                {"t": "Div", "c": [attr("inner", ["c"]), [para(s("deep"))]]},
+            ]]},
+        ]]},
+        {"t": "BulletList", "c": [[para(s("first para")), para(s("second para"))]]},
+    ])
+    out = run_writer(VERSO, ast)
+    expected = """:::div "cb"
+````
+```lean
+#check 1
+```
+````
+:::
+
+:::::div "outer" +a
+::::div "mid" +b
+:::div "inner" +c
+deep
+:::
+::::
+:::::
+
+- first para
+
+  second para
+"""
+    assert out == expected, f"Mismatch:\n{out}"
+
 
 def main():
     tests = [
@@ -347,6 +431,8 @@ def main():
         test_links_layer1_vs_layer2,
         test_blueprint_statements_proofs_and_remarks,
         test_error_cases,
+        test_relative_parent_links_and_stdin_doc_path,
+        test_nested_fences_and_multiline_list_items,
     ]
     for fn in tests:
         fn()
