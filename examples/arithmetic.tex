@@ -1,0 +1,35 @@
+\documentclass{article}
+\usepackage{amsmath,amssymb,amsthm}
+\newtheorem{definition}{Definition}
+\newtheorem{lemma}[definition]{Lemma}
+\newtheorem{theorem}[definition]{Theorem}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\title{Arithmetic Notes}
+
+\begin{document}
+
+\section{Addition}\label{sec:addition}
+
+\begin{definition}\label{def:zero}
+Zero is the smallest natural number.
+\end{definition}
+
+\begin{lemma}[Right identity]\label{lem:zero}
+For every $n \in \mathbb{N}$, $n + 0 = n$.
+\end{lemma}
+
+\begin{theorem}[Successor law]\label{thm:succ}
+By Lemma~\ref{lem:zero} and Section~\ref{sec:addition}, every $n \in \mathbb{N}$ satisfies $n + 1 = \operatorname{succ}(n)$.
+\end{theorem}
+
+\begin{proof}
+This follows immediately from the recursive definition of addition.
+\end{proof}
+
+\begin{remark}\label{rem:order}
+Notice how the proof above is automatically bound to Theorem~\ref{thm:succ}.\footnote{Nested proofs inside a theorem environment are also supported.}
+\end{remark}
+
+\end{document}

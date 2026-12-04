@@ -532,6 +532,26 @@ Euclid. 1908.
     assert out == expected, f"Mismatch:\n{out}"
 
 
+def test_examples_up_to_date():
+    cmd = pandoc_cmd()
+    examples_dir = ROOT / "examples"
+    cases = [
+        ("latex", BLUEPRINT, "arithmetic.tex", "Arithmetic.lean"),
+        ("markdown", VERSO, "notes.md", "Notes.lean"),
+    ]
+    for fmt, writer, src, dst in cases:
+        proc = subprocess.run(
+            [*cmd, f"--from={fmt}", f"--to={writer}", "--standalone", src],
+            cwd=examples_dir,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=True,
+        )
+        committed = (examples_dir / dst).read_text(encoding="utf-8")
+        assert proc.stdout == committed, f"examples/{dst} is out of date"
+
+
 def main():
     tests = [
         test_blocks_and_inlines,
@@ -546,6 +566,7 @@ def main():
         test_latex_amsthm_end_to_end,
         test_nested_fences_and_multiline_list_items,
         test_chinese_nested_lists_footnotes_and_cite,
+        test_examples_up_to_date,
     ]
     for fn in tests:
         fn()

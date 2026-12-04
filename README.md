@@ -38,6 +38,11 @@ pandoc --from=markdown --to=verso.lua example.md
 - `{span}` (inline container)
 - `pandocVerso.anchorPrefix` option + `pandocAnchor` domain registration for `id` attributes
 
+## Examples
+
+- **Layer 1 (Markdown → Verso)**: [`examples/notes.md`](examples/notes.md) → [`examples/Notes.lean`](examples/Notes.lean)
+- **Layer 2 (LaTeX `amsthm` → VersoBlueprint)**: [`examples/arithmetic.tex`](examples/arithmetic.tex) → [`examples/Arithmetic.lean`](examples/Arithmetic.lean)
+
 ## Specification & tests
 
 - Full node-by-node specification: [`docs/spec.md`](docs/spec.md)
