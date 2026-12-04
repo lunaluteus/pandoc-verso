@@ -229,11 +229,14 @@ function M.make_writer(overrides)
   local inline_overrides = overrides.Inline or {}
 
   return function(doc, opts)
-    local input_file = PANDOC_STATE.input_files[1]
+    local raw_input = PANDOC_STATE.input_files[1]
+    local input_file = (raw_input and raw_input ~= "" and raw_input ~= "-") and raw_input or nil
     local meta_doc_path = doc.meta["doc-path"] and pandoc.utils.stringify(doc.meta["doc-path"])
     local doc_path = meta_doc_path and ("/" .. normalize_path(meta_doc_path)) or doc_root_path(input_file)
     local title = doc.meta.title and pandoc.utils.stringify(doc.meta.title)
-      or (input_file and pandoc.path.split_extension(pandoc.path.filename(input_file)) or "Document")
+      or (input_file and pandoc.path.split_extension(pandoc.path.filename(input_file)))
+      or (meta_doc_path and pandoc.path.filename(normalize_path(meta_doc_path)))
+      or "Document"
 
     local ctx = {
       input_file = input_file,
@@ -322,6 +325,14 @@ function M.make_writer(overrides)
       return make_directive("div" .. format_attrs(attr, ignored_classes), content)
     end
 
+    local function wrap_delimited(delim, content)
+      local lead, core, trail = content:match("^([ \t\r\n]*)(.-)([ \t\r\n]*)$")
+      if core == "" then
+        return content
+      end
+      return lead .. delim .. core .. delim .. trail
+    end
+
     local base_inlines = {
       Str = function(el)
         return escape_verso_text(el.text)
@@ -336,10 +347,10 @@ function M.make_writer(overrides)
         return " "
       end,
       Emph = function(el)
-        return "_" .. render_inlines(el.content) .. "_"
+        return wrap_delimited("_", render_inlines(el.content))
       end,
       Strong = function(el)
-        return "*" .. render_inlines(el.content) .. "*"
+        return wrap_delimited("*", render_inlines(el.content))
       end,
       Code = function(el)
         return wrap_span(el.attr, fence_backticks(el.text))

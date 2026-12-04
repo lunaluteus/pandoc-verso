@@ -374,7 +374,7 @@ def test_relative_parent_links_and_stdin_doc_path():
         '[wiki](https://en.wikipedia.org/wiki/Ring_%28mathematics%29)\n'
     ), out
 
-    # Stdin with -M doc-path override
+    # Stdin with -M doc-path override (and no title -> falls back to doc-path stem, never "-")
     cmd = pandoc_cmd()
     proc = subprocess.run(
         [*cmd, "--from=markdown", f"--to={VERSO}", "--standalone", "-M", "doc-path=ch2/custom"],
@@ -385,7 +385,68 @@ def test_relative_parent_links_and_stdin_doc_path():
         check=True,
     )
     assert 'set_option pandocVerso.anchorPrefix "/ch2/custom#"' in proc.stdout, proc.stdout
+    assert '#doc (Manual) "custom" =>' in proc.stdout, proc.stdout
     assert 'tag := "/ch2/custom#sec-hi"' in proc.stdout, proc.stdout
+
+
+def test_emph_strong_whitespace_and_empty():
+    ast = doc([
+        para(
+            s("A"),
+            {"t": "Emph", "c": [SP, s("hi"), SP]},
+            {"t": "Strong", "c": [s("bold"), SP]},
+            {"t": "Emph", "c": []},
+            {"t": "Strong", "c": [SP]},
+            s("Z"),
+        )
+    ])
+    out = run_writer(VERSO, ast)
+    assert out == "A _hi_ *bold*  Z\n", repr(out)
+
+
+def test_latex_amsthm_end_to_end():
+    cmd = pandoc_cmd()
+    latex = r"""
+\documentclass{article}
+\usepackage{amsthm}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+\begin{document}
+\section{Main}\label{sec:main}
+\begin{lemma}\label{lem:aux}
+For all $n$, $n + 0 = n$.
+\end{lemma}
+\begin{theorem}[Main]\label{thm:main}
+By Lemma~\ref{lem:aux}, see Section~\ref{sec:main}.
+\end{theorem}
+\begin{proof}
+Trivial.
+\end{proof}
+\begin{remark}\label{rem:note}
+Note.\footnote{Foot.}
+\end{remark}
+\end{document}
+"""
+    proc = subprocess.run(
+        [*cmd, "--from=latex", f"--to={BLUEPRINT}", "--standalone", "-M", "doc-path=paper"],
+        input=latex,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=True,
+    )
+    out = proc.stdout
+    assert '#doc (Manual) "paper" =>' in out, out
+    assert 'tag := "/paper#sec:main"' in out, out
+    assert ':::lemma_ "lem:aux"' in out, out
+    assert ':::theorem "thm:main"' in out, out
+    assert ':::proof "thm:main"' in out, out
+    assert ':::div "rem:note" +remark' in out, out
+    assert '{bpref "lem:aux"}[1]' in out, out
+    assert '{ref "/paper#sec:main"}[1]' in out, out
+    assert '[^1]: Foot.' in out, out
 
 
 def test_nested_fences_and_multiline_list_items():
@@ -432,6 +493,8 @@ def main():
         test_blueprint_statements_proofs_and_remarks,
         test_error_cases,
         test_relative_parent_links_and_stdin_doc_path,
+        test_emph_strong_whitespace_and_empty,
+        test_latex_amsthm_end_to_end,
         test_nested_fences_and_multiline_list_items,
     ]
     for fn in tests:
