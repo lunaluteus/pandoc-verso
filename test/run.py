@@ -645,6 +645,23 @@ One.
     assert out == expected, f"Mismatch:\n{out}"
 
 
+def test_adjacent_backtick_inlines():
+    ast = doc([
+        para(
+            {"t": "RawInline", "c": ["latex", "\\cite{A}"]},
+            {"t": "RawInline", "c": ["latex", "\\cite{B}"]},
+            SP,
+            {"t": "Code", "c": [attr(), "x"]},
+            {"t": "Code", "c": [attr(), "y"]},
+            SP,
+            {"t": "Math", "c": [{"t": "InlineMath"}, "n"]},
+            {"t": "Code", "c": [attr(), "z"]},
+        )
+    ])
+    out = run_writer(VERSO, ast)
+    assert out == "`\\cite{A}` `\\cite{B}` `x` `y` $`n` `z`\n", repr(out)
+
+
 def main():
     tests = [
         test_blocks_and_inlines,
@@ -661,6 +678,7 @@ def main():
         test_chinese_nested_lists_footnotes_and_cite,
         test_image_multiline_alt_headerless_table_and_nested_remark,
         test_blockquote_nesting_empty_link_and_prefix_statements,
+        test_adjacent_backtick_inlines,
         test_examples_up_to_date,
     ]
     for fn in tests:

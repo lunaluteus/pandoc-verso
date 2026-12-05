@@ -477,7 +477,11 @@ function M.make_writer(overrides)
     render_inlines = function(inlines)
       local out = {}
       for _, el in ipairs(inlines) do
-        out[#out + 1] = render_inline(el)
+        local piece = render_inline(el)
+        if #out > 0 and out[#out]:sub(-1) == "`" and piece:sub(1, 1) == "`" then
+          out[#out + 1] = " "
+        end
+        out[#out + 1] = piece
       end
       return table.concat(out)
     end
