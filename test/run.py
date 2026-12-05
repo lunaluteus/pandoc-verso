@@ -378,7 +378,7 @@ def test_relative_parent_links_and_stdin_doc_path():
     cmd = pandoc_cmd()
     proc = subprocess.run(
         [*cmd, "--from=markdown", f"--to={VERSO}", "--standalone", "-M", "doc-path=ch2/custom"],
-        input="# Hi {#sec-hi}\n",
+        input="# Hi {#sec-hi}\n\nSee [peer](peer.qmd#sec-p) and ![img](img/a.svg).\n",
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -387,6 +387,8 @@ def test_relative_parent_links_and_stdin_doc_path():
     assert 'set_option pandocVerso.anchorPrefix "/ch2/custom#"' in proc.stdout, proc.stdout
     assert '#doc (Manual) "custom" =>' in proc.stdout, proc.stdout
     assert 'tag := "/ch2/custom#sec-hi"' in proc.stdout, proc.stdout
+    assert '{ref "/ch2/peer#sec-p"}[peer]' in proc.stdout, proc.stdout
+    assert '![img](/ch2/img/a.svg)' in proc.stdout, proc.stdout
 
 
 def test_emph_strong_whitespace_and_empty():

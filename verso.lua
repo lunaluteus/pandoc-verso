@@ -262,7 +262,7 @@ function M.make_writer(overrides)
       local target_doc = ctx.doc_path
       if raw_path ~= "" then
         local decoded = unescape_url(raw_path)
-        local resolved = resolve_rel(ctx.input_file, decoded)
+        local resolved = resolve_rel(ctx.input_file or ctx.doc_path:sub(2), decoded)
         if raw_path:sub(-1) == "/" then
           resolved = resolved == "" and "index" or (resolved .. "/index")
           target_doc = "/" .. resolved
@@ -308,7 +308,7 @@ function M.make_writer(overrides)
       if path == "" then
         return url
       end
-      return "/" .. resolve_rel(ctx.input_file, unescape_url(path)) .. suffix
+      return "/" .. resolve_rel(ctx.input_file or ctx.doc_path:sub(2), unescape_url(path)) .. suffix
     end
 
     local function wrap_span(attr, content, ignored_classes)
