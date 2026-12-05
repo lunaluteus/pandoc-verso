@@ -32,7 +32,7 @@ pandoc --from=markdown --to=verso.lua example.md
 
 ## Minimal Lean companion
 
-[`lean/PandocVerso/Markup.lean`](lean/PandocVerso/Markup.lean) (~75 lines) provides the single pair of Verso extensions used by the writer:
+[`PandocVerso/Markup.lean`](PandocVerso/Markup.lean) (~75 lines) provides the single pair of Verso extensions used by the writer:
 
 - `:::div` (block container)
 - `{span}` (inline container)
