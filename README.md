@@ -6,7 +6,7 @@ A pure, single-document **[Pandoc 3 Custom Lua Writer](https://pandoc.org/custom
 
 1. **`verso.lua` (Layer 1 — Generic Verso)**:
    Converts every standard Pandoc `Block`, `Inline`, `Link`, and `Meta` node into native Verso + `VersoManual` syntax, using only one symmetric custom container pair (`:::div` and `{span}`) to preserve attributes (`id`, `+class`, `(k := "v")`) and intra-document anchors.
-2. **`verso-blueprint.lua` (Layer 2 — VersoBlueprint)**:
+2. **`verso-blueprint.lua` (Layer 2 — [VersoBlueprint](https://github.com/leanprover/verso-blueprint))**:
    Composes `verso.lua` directly and overrides only statement/proof `Div`s (`:::definition`, `:::lemma_`, `:::proposition`, `:::theorem`, `:::corollary`, `:::proof`) and intra-document statement `Link`s (`{bpref}`).
 
 ## Usage
