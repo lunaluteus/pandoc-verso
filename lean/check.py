@@ -27,7 +27,7 @@ HEADERS = {
 
 
 def main():
-    subprocess.run(["lake", "build", "PandocVerso"], cwd=LEAN_DIR, check=True)
+    subprocess.run(["lake", "build", "PandocVerso", "VersoBlueprint"], cwd=LEAN_DIR, check=True)
     lean_path = subprocess.run(
         ["lake", "env", "printenv", "LEAN_PATH"],
         cwd=LEAN_DIR,
