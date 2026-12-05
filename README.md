@@ -46,10 +46,11 @@ pandoc --from=markdown --to=verso.lua example.md
 ## Specification & tests
 
 - Full node-by-node specification: [`docs/spec.md`](docs/spec.md)
-- Run the test suite:
+- File-based golden testcases live under [`test/verso/`](test/verso/) and [`test/blueprint/`](test/blueprint/) (`input.{json,md,tex}` + `expected.{verso,lean,err}`, optional `args.txt`):
 
 ```sh
-python3 test/run.py
+python3 test/run.py           # Run all golden tests and example drift checks
+python3 test/run.py --update  # Refresh golden files after intentional changes
 ```
 
 ## License
