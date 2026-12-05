@@ -615,7 +615,7 @@ function M.make_writer(overrides)
       Header = function(el)
         local text = render_inlines(el.content)
         if not ctx.top_level then
-          return wrap_span(el.attr, "*" .. text .. "*")
+          return wrap_span(el.attr, wrap_delimited("*", text))
         end
         while #ctx.header_stack > 0 and ctx.header_stack[#ctx.header_stack] >= el.level do
           table.remove(ctx.header_stack)
