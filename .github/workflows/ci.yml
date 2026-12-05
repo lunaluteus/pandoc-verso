@@ -6,12 +6,39 @@ on:
   pull_request:
 
 jobs:
-  test:
+  pandoc:
+    name: Pandoc (markdown / tex / json / edge-cases)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: pandoc/actions/setup@v1
         with:
           version: '3.14'
-      - name: Run pandoc-verso examples test suite
-        run: python3 examples/test.py
+      - name: Run Pandoc examples
+        run: python3 examples/test.py --only pandoc
+
+  quarto:
+    name: Quarto (--to json -> pandoc-verso)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: '1.11.9'
+      - uses: pandoc/actions/setup@v1
+        with:
+          version: '3.14'
+      - name: Run Quarto examples
+        run: python3 examples/test.py --only quarto
+
+  lean:
+    name: Lean 4 + VersoBlueprint elaboration
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: leanprover/lean-action@v1
+        with:
+          lean-package-root: lean
+          build: 'false'
+      - name: Build PandocVerso and elaborate all golden outputs
+        run: python3 lean/check.py

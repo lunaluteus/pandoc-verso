@@ -45,12 +45,15 @@ pandoc --from=markdown --to=verso.lua example.md
   - [`examples/markdown/showcase/`](examples/markdown/showcase/) — comprehensive Markdown showcase (`input.md` → `expected.verso` & `blueprint-expected.verso`)
   - [`examples/markdown/chinese/`](examples/markdown/chinese/) — Chinese text, nested lists, citations, and nested footnotes
   - [`examples/tex/showcase/`](examples/tex/showcase/) — standalone LaTeX `amsthm` paper (`input.tex` → `expected.lean` & `blueprint-expected.lean`)
+  - [`examples/quarto/showcase/`](examples/quarto/showcase/) — standalone Quarto document (`input.qmd` → `quarto render --to json` → `expected.lean` & `blueprint-expected.lean`)
   - [`examples/json/showcase/`](examples/json/showcase/) — Pandoc JSON AST sample (`input.json` → `expected.verso` & `blueprint-expected.verso`)
   - [`examples/edge-cases/`](examples/edge-cases/) — focused parser/escaping/error edge cases
 
 ```sh
-python3 examples/test.py           # Run all golden tests
-python3 examples/test.py --update  # Refresh golden files after intentional changes
+python3 examples/test.py                # Run all golden tests (Pandoc + Quarto)
+python3 examples/test.py --only pandoc  # Run only Pandoc tests (no Quarto needed)
+python3 examples/test.py --only quarto  # Run only Quarto tests
+python3 examples/test.py --update       # Refresh golden files after intentional changes
 ```
 
 ## License

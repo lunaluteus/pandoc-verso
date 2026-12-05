@@ -2,7 +2,7 @@
 """Golden-file test runner for pandoc-verso.
 
 Discovers example directories anywhere under examples/ containing an input file:
-  - input.{md,tex,json}                  input document (format inferred from extension)
+  - input.{md,tex,json,qmd}              input document (format inferred from extension)
   - args.txt (optional)                  extra pandoc flags (plus --stdin to feed via stdin)
   - expected.{verso,lean,err}            Layer 1 (verso.lua) expectation
   - blueprint-expected.{verso,lean,err}  Layer 2 (verso-blueprint.lua) expectation
@@ -16,6 +16,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +29,7 @@ INPUT_FORMATS = {
     ".json": "json",
     ".md": "markdown",
     ".tex": "latex",
+    ".qmd": "quarto-json",
 }
 
 
@@ -46,31 +48,70 @@ def find_single(directory: Path, pattern: str):
     return matches[0] if matches else None
 
 
-def discover_cases(root: Path):
-    return [p.parent for p in sorted(root.rglob("input.*")) if p.suffix in INPUT_FORMATS]
+def discover_cases(root: Path, only: str):
+    cases = []
+    for p in sorted(root.rglob("input.*")):
+        if p.suffix not in INPUT_FORMATS:
+            continue
+        is_quarto = p.suffix == ".qmd"
+        if only == "pandoc" and is_quarto:
+            continue
+        if only == "quarto" and not is_quarto:
+            continue
+        cases.append(p.parent)
+    return cases
 
 
-def run_expectation(cmd, writer: Path, case_dir: Path, inp: Path, exp_file: Path, update: bool):
-    fmt = INPUT_FORMATS[inp.suffix]
+def render_quarto_json(case_dir: Path, inp: Path, tmp_dir: Path) -> Path:
+    for item in case_dir.iterdir():
+        if item.name.startswith("expected.") or item.name.startswith("blueprint-expected.") or item.name == "args.txt":
+            continue
+        dest = tmp_dir / item.name
+        if item.is_dir():
+            shutil.copytree(item, dest)
+        else:
+            shutil.copy2(item, dest)
+    proc = subprocess.run(
+        ["quarto", "render", inp.name, "--to", "json", "--no-execute"],
+        cwd=tmp_dir,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"quarto render failed ({proc.returncode}):\n{proc.stdout}{proc.stderr}")
+    return tmp_dir / inp.with_suffix(".json").name
+
+
+def run_expectation(cmd, writer: Path, case_dir: Path, inp: Path, exp_file: Path, update: bool, rendered_json: Path | None):
     args_file = case_dir / "args.txt"
     extra = shlex.split(args_file.read_text(encoding="utf-8")) if args_file.exists() else []
     use_stdin = "--stdin" in extra
     pandoc_args = [a for a in extra if a != "--stdin"]
 
+    if rendered_json is not None:
+        fmt = "json"
+        work_dir = rendered_json.parent
+        target_name = rendered_json.name
+    else:
+        fmt = INPUT_FORMATS[inp.suffix]
+        work_dir = case_dir
+        target_name = inp.name
+
     full_cmd = [*cmd, f"--from={fmt}", f"--to={writer}", *pandoc_args]
     if use_stdin:
         proc = subprocess.run(
             full_cmd,
-            cwd=case_dir,
-            input=inp.read_text(encoding="utf-8"),
+            cwd=work_dir,
+            input=(work_dir / target_name).read_text(encoding="utf-8"),
             text=True,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
     else:
         proc = subprocess.run(
-            [*full_cmd, inp.name],
-            cwd=case_dir,
+            [*full_cmd, target_name],
+            cwd=work_dir,
             text=True,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -108,34 +149,46 @@ def run_expectation(cmd, writer: Path, case_dir: Path, inp: Path, exp_file: Path
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--update", action="store_true", help="Overwrite golden files with actual output")
+    parser.add_argument("--only", choices=("all", "pandoc", "quarto"), default="all", help="Filter suites to run")
     args = parser.parse_args()
 
     cmd = pandoc_cmd()
     failures = []
     total = 0
 
-    for case_dir in discover_cases(EXAMPLES_ROOT):
+    for case_dir in discover_cases(EXAMPLES_ROOT, args.only):
         inp = find_single(case_dir, "input.*")
         rel = case_dir.relative_to(EXAMPLES_ROOT).as_posix()
-        matched_any = False
-        for label, writer, prefix in WRITERS:
-            exp_file = find_single(case_dir, f"{prefix}*")
-            if exp_file is None:
-                continue
-            matched_any = True
-            total += 1
-            err = run_expectation(cmd, writer, case_dir, inp, exp_file, args.update)
-            tag = f"{rel} ({label})"
-            if err:
-                print(f"FAIL {tag}\n{err}", file=sys.stderr)
-                failures.append((tag, err))
-            else:
-                print(f"PASS {tag}")
-        if not matched_any:
-            total += 1
-            err = "missing expected.* or blueprint-expected.*"
-            print(f"FAIL {rel}\n{err}", file=sys.stderr)
-            failures.append((rel, err))
+        with tempfile.TemporaryDirectory() as tmp:
+            rendered_json = None
+            if inp.suffix == ".qmd":
+                try:
+                    rendered_json = render_quarto_json(case_dir, inp, Path(tmp))
+                except RuntimeError as exc:
+                    total += 1
+                    print(f"FAIL {rel} (quarto)\n{exc}", file=sys.stderr)
+                    failures.append((rel, str(exc)))
+                    continue
+
+            matched_any = False
+            for label, writer, prefix in WRITERS:
+                exp_file = find_single(case_dir, f"{prefix}*")
+                if exp_file is None:
+                    continue
+                matched_any = True
+                total += 1
+                err = run_expectation(cmd, writer, case_dir, inp, exp_file, args.update, rendered_json)
+                tag = f"{rel} ({label})"
+                if err:
+                    print(f"FAIL {tag}\n{err}", file=sys.stderr)
+                    failures.append((tag, err))
+                else:
+                    print(f"PASS {tag}")
+            if not matched_any:
+                total += 1
+                err = "missing expected.* or blueprint-expected.*"
+                print(f"FAIL {rel}\n{err}", file=sys.stderr)
+                failures.append((rel, err))
 
     if failures:
         print(f"\n{len(failures)}/{total} tests failed.", file=sys.stderr)

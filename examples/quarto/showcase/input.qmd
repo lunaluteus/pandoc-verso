@@ -1,0 +1,46 @@
+---
+title: Arithmetic Notes
+bibliography: references.bib
+link-citations: true
+---
+
+# Addition {#sec-addition}
+
+::: {#def-zero}
+Zero is the smallest natural number.
+:::
+
+::: {#lem-zero}
+## Right identity with *zero*
+
+For every natural number $n$, $n + 0 = n$.
+:::
+
+:::: {#thm-successor}
+For every natural number $n$, $n + 1$ is its successor.
+
+::: {.proof}
+This follows from the recursive definition of addition.
+:::
+::::
+
+::: {#prp-two}
+Two is the successor of one.
+:::
+
+::: {.proof}
+Evaluate the successor of one.
+:::
+
+::: {#rem-reading}
+See @lem-zero, @sec-addition, and @euclid.[^note]
+:::
+
+- An *emphasized* item.
+- A **strongly marked** item.
+
+| Point | Count |
+| --- | --- |
+| The pair | 2 |
+
+[^note]: The [addition section](#sec-addition) fixes the notation.
