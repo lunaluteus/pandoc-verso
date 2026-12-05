@@ -7,9 +7,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-LEAN_DIR = Path(__file__).resolve().parent
-ROOT = LEAN_DIR.parent
-EXAMPLES = ROOT / "examples"
+EXAMPLES = Path(__file__).resolve().parent
+ROOT = EXAMPLES.parent
+LEAN_DIR = ROOT
 
 HEADERS = {
     "expected": (

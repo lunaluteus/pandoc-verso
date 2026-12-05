@@ -6,7 +6,7 @@ Cross-document assembly and multi-file link rewriting are intentionally out of s
 
 ## Design principles
 
-1. **Minimal Verso surface**: Target native [Verso](https://github.com/leanprover/verso), `VersoManual`, and [VersoBlueprint](https://github.com/leanprover/verso-blueprint/blob/main/doc/MANUAL.md) syntax. The only custom Verso extensions are one symmetric container pair—`:::div` (block) and `{span}` (inline)—defined in [`lean/PandocVerso/Markup.lean`](../lean/PandocVerso/Markup.lean).
+1. **Minimal Verso surface**: Target native [Verso](https://github.com/leanprover/verso), `VersoManual`, and [VersoBlueprint](https://github.com/leanprover/verso-blueprint/blob/main/doc/MANUAL.md) syntax. The only custom Verso extensions are one symmetric container pair—`:::div` (block) and `{span}` (inline)—defined in [`PandocVerso/Markup.lean`](../PandocVerso/Markup.lean).
 2. **Two-layer composition**:
    - **Layer 1 (`verso.lua`)**: Pure generic Pandoc AST → Verso writer (zero filesystem access, zero hidden options).
    - **Layer 2 (`verso-blueprint.lua`)**: Composes `verso.lua` and overrides only statement/proof `Div`s and intra-document statement `Link`s (`{bpref}`).
