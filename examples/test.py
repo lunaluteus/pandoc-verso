@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Golden-file test runner for pandoc-verso.
 
-Discovers testcase directories anywhere under test/ containing an input file:
-  - input.{md,tex,json}             input document (format inferred from extension)
-  - args.txt (optional)             extra pandoc flags (plus --stdin to feed via stdin)
-  - expected.{verso,lean,err}       Layer 1 (verso.lua) expectation
+Discovers example directories anywhere under examples/ containing an input file:
+  - input.{md,tex,json}                  input document (format inferred from extension)
+  - args.txt (optional)                  extra pandoc flags (plus --stdin to feed via stdin)
+  - expected.{verso,lean,err}            Layer 1 (verso.lua) expectation
   - blueprint-expected.{verso,lean,err}  Layer 2 (verso-blueprint.lua) expectation
 
-A testcase directory may supply Layer 1, Layer 2, or both side by side.
+An example directory may supply Layer 1, Layer 2, or both side by side.
 """
 
 import argparse
@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TEST_ROOT = ROOT / "test"
+EXAMPLES_ROOT = ROOT / "examples"
 WRITERS = [
     ("verso", ROOT / "verso.lua", "expected."),
     ("blueprint", ROOT / "verso-blueprint.lua", "blueprint-expected."),
@@ -114,9 +114,9 @@ def main():
     failures = []
     total = 0
 
-    for case_dir in discover_cases(TEST_ROOT):
+    for case_dir in discover_cases(EXAMPLES_ROOT):
         inp = find_single(case_dir, "input.*")
-        rel = case_dir.relative_to(TEST_ROOT).as_posix()
+        rel = case_dir.relative_to(EXAMPLES_ROOT).as_posix()
         matched_any = False
         for label, writer, prefix in WRITERS:
             exp_file = find_single(case_dir, f"{prefix}*")

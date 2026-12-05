@@ -41,16 +41,16 @@ pandoc --from=markdown --to=verso.lua example.md
 ## Specification, examples, and tests
 
 - Full node-by-node specification with examples: [`docs/spec.md`](docs/spec.md)
-- Human-readable examples double as golden tests, organized by Pandoc input format under [`test/`](test/):
-  - [`test/markdown/showcase/`](test/markdown/showcase/) — comprehensive Markdown showcase (`input.md` → `expected.verso` & `blueprint-expected.verso`)
-  - [`test/markdown/chinese/`](test/markdown/chinese/) — Chinese text, nested lists, citations, and nested footnotes
-  - [`test/tex/arithmetic/`](test/tex/arithmetic/) — standalone LaTeX `amsthm` paper (`input.tex` → `expected.lean` & `blueprint-expected.lean`)
-  - [`test/json/ast-sample/`](test/json/ast-sample/) — Pandoc JSON AST sample (`input.json` → `expected.verso` & `blueprint-expected.verso`)
-  - [`test/edge-cases/`](test/edge-cases/) — focused parser/escaping/error edge cases
+- Human-readable examples double as golden tests, organized by Pandoc input format under [`examples/`](examples/):
+  - [`examples/markdown/showcase/`](examples/markdown/showcase/) — comprehensive Markdown showcase (`input.md` → `expected.verso` & `blueprint-expected.verso`)
+  - [`examples/markdown/chinese/`](examples/markdown/chinese/) — Chinese text, nested lists, citations, and nested footnotes
+  - [`examples/tex/arithmetic/`](examples/tex/arithmetic/) — standalone LaTeX `amsthm` paper (`input.tex` → `expected.lean` & `blueprint-expected.lean`)
+  - [`examples/json/ast-sample/`](examples/json/ast-sample/) — Pandoc JSON AST sample (`input.json` → `expected.verso` & `blueprint-expected.verso`)
+  - [`examples/edge-cases/`](examples/edge-cases/) — focused parser/escaping/error edge cases
 
 ```sh
-python3 test/run.py           # Run all golden tests
-python3 test/run.py --update  # Refresh golden files after intentional changes
+python3 examples/test.py           # Run all golden tests
+python3 examples/test.py --update  # Refresh golden files after intentional changes
 ```
 
 ## License
