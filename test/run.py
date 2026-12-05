@@ -610,6 +610,41 @@ Extracted proof.
     assert out == expected, f"Mismatch:\n{out}"
 
 
+def test_blockquote_nesting_empty_link_and_prefix_statements():
+    ast = doc([
+        {"t": "BlockQuote", "c": [
+            para(s("First.")),
+            {"t": "CodeBlock", "c": [attr(), "let x := 1\n"]},
+            {"t": "Div", "c": [attr("qdiv", ["note"]), [para(s("Inside."))]]},
+        ]},
+        para({"t": "Link", "c": [attr(), [], ["https://example.com", ""]]}),
+        {"t": "Div", "c": [attr("def:zero"), [para(s("Zero."))]]},
+        {"t": "Div", "c": [attr("cor:one"), [para(s("One."))]]},
+    ])
+    out = run_writer(BLUEPRINT, ast)
+    expected = """> First.
+
+  ```
+  let x := 1
+  ```
+
+  :::div "qdiv" +note
+  Inside.
+  :::
+
+[https://example.com](https://example.com)
+
+:::definition "def:zero"
+Zero.
+:::
+
+:::corollary "cor:one"
+One.
+:::
+"""
+    assert out == expected, f"Mismatch:\n{out}"
+
+
 def main():
     tests = [
         test_blocks_and_inlines,
@@ -625,6 +660,7 @@ def main():
         test_nested_fences_and_multiline_list_items,
         test_chinese_nested_lists_footnotes_and_cite,
         test_image_multiline_alt_headerless_table_and_nested_remark,
+        test_blockquote_nesting_empty_link_and_prefix_statements,
         test_examples_up_to_date,
     ]
     for fn in tests:

@@ -418,7 +418,8 @@ function M.make_writer(overrides)
           end
         else
           local url = asset_url(el.target)
-          rendered = "[" .. shown .. "](" .. escape_url(url) .. ")"
+          local label = shown ~= "" and shown or escape_verso_text(url)
+          rendered = "[" .. label .. "](" .. escape_url(url) .. ")"
         end
         local attr = el.attr:clone()
         if el.title ~= "" then
@@ -564,11 +565,14 @@ function M.make_writer(overrides)
       end,
       BlockQuote = function(el)
         local body = render_blocks(el.content, false)
-        local lines = {}
-        for line in (body .. "\n"):gmatch("(.-)\n") do
-          lines[#lines + 1] = line == "" and ">" or ("> " .. line)
+        if body == "" then
+          return ""
         end
-        return table.concat(lines, "\n")
+        local first, rest = body:match("^([^\n]*)\n?(.*)$")
+        if rest == "" then
+          return "> " .. first
+        end
+        return "> " .. first .. "\n" .. indent_lines(rest, "  ")
       end,
       BulletList = function(el)
         local items = {}
