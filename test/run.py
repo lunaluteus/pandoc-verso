@@ -552,6 +552,64 @@ def test_examples_up_to_date():
         assert proc.stdout == committed, f"examples/{dst} is out of date"
 
 
+def test_image_multiline_alt_headerless_table_and_nested_remark():
+    ast = doc([
+        para({"t": "Image", "c": [attr("", [], [["alt", "Line one\nLine two"]]), [], ["a.svg", ""]]}),
+        {
+            "t": "Table",
+            "c": [
+                attr(),
+                [None, []],
+                [[{"t": "AlignDefault"}, {"t": "ColWidthDefault"}], [{"t": "AlignDefault"}, {"t": "ColWidthDefault"}]],
+                [attr(), []],
+                [[attr(), 0, [], [[attr(), [
+                    [attr(), {"t": "AlignDefault"}, 1, 1, [{"t": "BulletList", "c": [[plain(s("x"))], [plain(s("y"))]]}]],
+                    [attr(), {"t": "AlignDefault"}, 1, 1, [{"t": "CodeBlock", "c": [attr(), "def f := 1\n"]}]],
+                ]]]]],
+                [attr(), []],
+            ],
+        },
+        {
+            "t": "Div",
+            "c": [
+                attr("thm-nest", ["theorem"]),
+                [
+                    para(s("Statement.")),
+                    {"t": "Div", "c": [attr("rem-in", ["proof", "remark"]), [para(s("Inner remark."))]]},
+                    {"t": "Div", "c": [attr("", ["proof"]), [para(s("Extracted proof."))]]},
+                ],
+            ],
+        },
+    ])
+    out = run_writer(BLUEPRINT, ast)
+    expected = """![Line one Line two](/a.svg)
+
+:::table
+*
+  *
+    - x
+    - y
+  *
+    ```
+    def f := 1
+    ```
+:::
+
+::::theorem "thm-nest"
+Statement.
+
+:::div "rem-in" +proof +remark
+Inner remark.
+:::
+::::
+
+:::proof "thm-nest"
+Extracted proof.
+:::
+"""
+    assert out == expected, f"Mismatch:\n{out}"
+
+
 def main():
     tests = [
         test_blocks_and_inlines,
@@ -566,6 +624,7 @@ def main():
         test_latex_amsthm_end_to_end,
         test_nested_fences_and_multiline_list_items,
         test_chinese_nested_lists_footnotes_and_cite,
+        test_image_multiline_alt_headerless_table_and_nested_remark,
         test_examples_up_to_date,
     ]
     for fn in tests:

@@ -392,6 +392,7 @@ function M.make_writer(overrides)
       end,
       Image = function(el)
         local alt = el.attributes.alt or pandoc.utils.stringify(el.caption)
+        alt = (alt:gsub("[\r\n]+", " "):match("^%s*(.-)%s*$"))
         local url = asset_url(el.src)
         local rendered = "![" .. escape_verso_text(alt) .. "](" .. escape_url(url) .. ")"
         local attr = el.attr:clone()
