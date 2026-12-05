@@ -40,5 +40,12 @@ jobs:
         with:
           lake-package-directory: lean
           build: 'false'
+          use-github-cache: 'false'
+      - uses: actions/cache@v4
+        with:
+          path: lean/.lake
+          key: lake-${{ runner.os }}-${{ hashFiles('lean/lean-toolchain', 'lean/lake-manifest.json', 'lean/lakefile.toml') }}-${{ hashFiles('lean/PandocVerso.lean', 'lean/PandocVerso/**') }}
+          restore-keys: |
+            lake-${{ runner.os }}-${{ hashFiles('lean/lean-toolchain', 'lean/lake-manifest.json', 'lean/lakefile.toml') }}-
       - name: Build PandocVerso and elaborate all golden outputs
         run: python3 lean/check.py
