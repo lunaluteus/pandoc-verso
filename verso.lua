@@ -32,14 +32,12 @@ local function quote_ident(name)
   return "«" .. name .. "»"
 end
 
-local function is_attributed(attr, ignored_classes)
+local function is_attributed(attr)
   if attr.identifier ~= "" then
     return true
   end
-  for _, cls in ipairs(attr.classes) do
-    if not (ignored_classes and ignored_classes[cls]) then
-      return true
-    end
+  if #attr.classes > 0 then
+    return true
   end
   for _ in pairs(attr.attributes) do
     return true
@@ -47,15 +45,13 @@ local function is_attributed(attr, ignored_classes)
   return false
 end
 
-local function format_attrs(attr, ignored_classes)
+local function format_attrs(attr)
   local args = {}
   if attr.identifier ~= "" then
     args[#args + 1] = quote_lean_string(attr.identifier)
   end
   for _, cls in ipairs(attr.classes) do
-    if not (ignored_classes and ignored_classes[cls]) then
-      args[#args + 1] = "+" .. quote_ident(cls)
-    end
+    args[#args + 1] = "+" .. quote_ident(cls)
   end
   local named = {}
   for k, v in pairs(attr.attributes) do
@@ -207,18 +203,18 @@ function M.make_writer(overrides)
       return make_role("ref " .. quote_lean_string(fragment) .. " (domain := pandocAnchor)", shown)
     end
 
-    local function wrap_span(attr, content, ignored_classes)
-      if not is_attributed(attr, ignored_classes) then
+    local function wrap_span(attr, content)
+      if not is_attributed(attr) then
         return content
       end
-      return make_role("span" .. format_attrs(attr, ignored_classes), content)
+      return make_role("span" .. format_attrs(attr), content)
     end
 
-    local function wrap_div(attr, content, ignored_classes)
-      if not is_attributed(attr, ignored_classes) then
+    local function wrap_div(attr, content)
+      if not is_attributed(attr) then
         return content
       end
-      return make_directive("div" .. format_attrs(attr, ignored_classes), content)
+      return make_directive("div" .. format_attrs(attr), content)
     end
 
     local function wrap_delimited(delim, content)
@@ -291,9 +287,8 @@ function M.make_writer(overrides)
         alt = (alt:gsub("[\r\n]+", " "):match("^%s*(.-)%s*$"))
         local rendered = "![" .. escape_verso_text(alt) .. "](" .. escape_url(el.src) .. ")"
         local attr = el.attr:clone()
-        -- Drop image-only presentation attributes when deciding whether to wrap in {span}.
+        -- Drop standard image presentation attributes when deciding whether to wrap in {span}.
         attr.attributes.alt = nil
-        attr.attributes["fig-alt"] = nil
         attr.attributes.width = nil
         attr.attributes.height = nil
         if el.title ~= "" then
@@ -320,7 +315,7 @@ function M.make_writer(overrides)
         if el.title ~= "" then
           attr.attributes.title = el.title
         end
-        return wrap_span(attr, rendered, { ["quarto-xref"] = true })
+        return wrap_span(attr, rendered)
       end,
       Note = function(el)
         local idx = #ctx.notes + 1

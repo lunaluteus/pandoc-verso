@@ -26,7 +26,7 @@ An element is *attributed* if its `id` is non-empty, it has at least one class, 
 
 - `id` → positional string argument `"id"` (registered directly in the `pandocAnchor` domain)
 - each class → flag `+cls` (quoting non-identifiers as `+«cls»`)
-- each attribute `(k, v)` → named argument `(k := "v")` (sorted by key)
+- each attribute `(k, v)` → named argument `(k := "v")` (sorted by key; HTML event handler attributes starting with `on` raise a conversion error)
 
 ## Layer 1 (`verso.lua`): Standard Pandoc AST → Verso
 
@@ -45,7 +45,7 @@ An element is *attributed* if its `id` is non-empty, it has at least one class, 
 | `Header` (nested) | Bold paragraph (`*...*`). If attributed, wrapped in `{span}`. |
 | `Div` | `:::div` if attributed; otherwise unwrap children. |
 | `Figure` | Children followed by caption blocks. If attributed, wrapped in `:::div`. |
-| `Table` | `VersoManual` `:::table` (`+header` if header row present) alongside caption blocks. If attributed, wrapped in `:::div`. Column alignments/widths ignored; spanning cells, multiple bodies, footers, or empty tables raise an error. |
+| `Table` | `VersoManual` `:::table` (`+header` if header row present), preceded by caption blocks. If attributed, wrapped in `:::div`. Column alignments/widths ignored; spanning cells, multiple bodies, footers, or empty tables raise an error. |
 | `LineBlock` | One paragraph per line. |
 | `HorizontalRule` | Omitted. |
 
@@ -60,12 +60,14 @@ An element is *attributed* if its `id` is non-empty, it has at least one class, 
 | `Math` | `` $`...` `` (`InlineMath`) / `` $$`...` `` (`DisplayMath`). |
 | `Quoted` | `‘...’` (`SingleQuote`) / `“...”` (`DoubleQuote`). |
 | `Cite` | Unwrap and convert rendered inline content. |
-| `Image` | `![alt](url)` (newlines in `alt` collapsed to spaces). If attributed (beyond presentation attrs `alt`/`fig-alt`/`width`/`height`), wrapped in `{span}`. |
+| `Image` | `![alt](url)` (newlines in `alt` collapsed to spaces). Non-empty `title` is preserved as `(title := "...")`. If attributed (beyond `alt`/`width`/`height`), wrapped in `{span}`. |
 | `Note` | Verso footnote `[^n]` with definition `[^n]: ...` at document end (multi-paragraph notes flattened to inlines). |
 | `Span` | `{span}` if attributed; otherwise unwrap children. |
 | `LineBreak` | Degraded to a space. |
 | `Superscript`, `Subscript`, `Strikeout`, `Underline`, `SmallCaps` | Unwrap child inlines (formatting dropped). |
-| `Link` | See table below. If attributed (beyond destination), wrapped in `{span}`. |
+| `Link` | See table below. Non-empty `title` is preserved as `(title := "...")`. If attributed, wrapped in `{span}`. |
+
+Adjacent backtick-delimited inline spans (such as two consecutive `Code`/`RawInline` elements, or `Math` immediately followed by `Code`) are separated by a space so Verso's lexer does not merge touching backticks.
 
 ### Links and cross-references
 
