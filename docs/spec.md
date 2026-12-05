@@ -13,6 +13,13 @@ Cross-document assembly and multi-file link rewriting are intentionally out of s
 3. **Transparent content**: Preserve authored/upstream text, numbering, and title spans verbatim.
 4. **Strict intra-document references**: Every `#fragment` link emits a Verso reference so missing anchors fail the Verso build loudly.
 
+## Output modes
+
+Following standard Pandoc convention:
+
+- **Default (fragment mode)**: Emits pure Verso markup (document body and footnotes), with no Lean `import`, `open`, or `#doc` header.
+- **`-s` / `--standalone`**: Wraps the output in a minimal compilable Lean file header (`import`, `open`, and `#doc (Manual) "<title>" =>`, with `<title>` taken from `Meta.title` or the input filename stem).
+
 ## Container syntax (`:::div` and `{span}`)
 
 An element is *attributed* if its `id` is non-empty, it has at least one class, or it has at least one key-value attribute.
