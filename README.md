@@ -11,7 +11,7 @@ A standalone **Pandoc 3 Custom Lua Writer** that converts Pandoc AST directly in
 
 ## Usage
 
-Requires **Pandoc 3.x** (tested with Pandoc 3.10).
+Requires **Pandoc 3.x** (tested with Pandoc 3.14).
 
 ```sh
 # Layer 1: generic Verso body
