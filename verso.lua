@@ -1,5 +1,10 @@
 -- Pandoc 3 Custom Lua Writer for Lean Verso (Layer 1: generic Pandoc AST -> Verso).
 --
+-- Pure single-document converter:
+--   - Only `#fragment` links are treated as intra-document cross-references.
+--   - All other links and asset URLs are emitted as ordinary Verso links/images.
+--   - No filesystem access, no path prefixing, no hidden file-level options.
+--
 -- Usage:
 --   pandoc --from=json --to=verso.lua notes.json
 --   pandoc --from=json --to=verso.lua --standalone notes.json
@@ -9,60 +14,10 @@
 
 local M = {}
 
-local DOC_EXTENSIONS = {
-  [".json"] = true,
-  [".qmd"] = true,
-  [".md"] = true,
-  [".markdown"] = true,
-  [".tex"] = true,
-  [".html"] = true,
-  [".htm"] = true,
-}
-
 local function unescape_url(s)
   return (s:gsub("%%(%x%x)", function(h)
     return string.char(tonumber(h, 16))
   end))
-end
-
-local function is_local_url(url)
-  return not url:match("^[%a][%w.+%-]*:") and url:sub(1, 2) ~= "//"
-end
-
-local function normalize_path(path)
-  local parts = {}
-  for part in path:gmatch("[^/]+") do
-    if part == ".." then
-      assert(#parts > 0, "path escapes bundle root: " .. path)
-      table.remove(parts)
-    elseif part ~= "." then
-      parts[#parts + 1] = part
-    end
-  end
-  return table.concat(parts, "/")
-end
-
-local function doc_root_path(file)
-  if not file or file == "" then
-    return "/document"
-  end
-  local clean = normalize_path(file)
-  local stem, ext = pandoc.path.split_extension(clean)
-  if DOC_EXTENSIONS[ext] then
-    clean = stem
-  end
-  return "/" .. clean
-end
-
-local function resolve_rel(base_file, target)
-  if target:sub(1, 1) == "/" then
-    return normalize_path(target)
-  end
-  local dir = base_file and pandoc.path.directory(base_file) or ""
-  if dir == "." or dir == "" then
-    return normalize_path(target)
-  end
-  return normalize_path(dir .. "/" .. target)
 end
 
 local function quote_lean_string(s)
@@ -197,12 +152,7 @@ local function indent_lines(text, prefix)
 end
 
 M.helpers = {
-  DOC_EXTENSIONS = DOC_EXTENSIONS,
   unescape_url = unescape_url,
-  is_local_url = is_local_url,
-  normalize_path = normalize_path,
-  doc_root_path = doc_root_path,
-  resolve_rel = resolve_rel,
   quote_lean_string = quote_lean_string,
   quote_ident = quote_ident,
   is_attributed = is_attributed,
@@ -220,9 +170,10 @@ M.helpers = {
 --- Build a Pandoc Writer function.
 -- `overrides` may supply:
 --   - `init(ctx)`: initialize layer-specific fields on `ctx`
+--   - `standalone_header(ctx)`: customize the `--standalone` Lean file header
 --   - `Block`: table of `[tag] = function(block, ctx, super)`
 --   - `Inline`: table of `[tag] = function(inline, ctx, super)`
---   - `resolve_link(target, ctx, super)`: customize document-link rendering
+--   - `resolve_link(fragment, shown, ctx, super)`: customize intra-document `#fragment` links
 function M.make_writer(overrides)
   overrides = overrides or {}
   local block_overrides = overrides.Block or {}
@@ -231,16 +182,11 @@ function M.make_writer(overrides)
   return function(doc, opts)
     local raw_input = PANDOC_STATE.input_files[1]
     local input_file = (raw_input and raw_input ~= "" and raw_input ~= "-") and raw_input or nil
-    local meta_doc_path = doc.meta["doc-path"] and pandoc.utils.stringify(doc.meta["doc-path"])
-    local doc_path = meta_doc_path and ("/" .. normalize_path(meta_doc_path)) or doc_root_path(input_file)
     local title = doc.meta.title and pandoc.utils.stringify(doc.meta.title)
       or (input_file and pandoc.path.split_extension(pandoc.path.filename(input_file)))
-      or (meta_doc_path and pandoc.path.filename(normalize_path(meta_doc_path)))
       or "Document"
 
     local ctx = {
-      input_file = input_file,
-      doc_path = doc_path,
       title = title,
       opts = opts,
       notes = {},
@@ -253,62 +199,12 @@ function M.make_writer(overrides)
 
     local render_blocks, render_block, render_inlines, render_inline
 
-    local function resolve_reference(url)
-      if not is_local_url(url) or url:find("?", 1, true) then
-        return nil
-      end
-      local raw_path, raw_frag = url:match("^([^#]*)#?(.*)$")
-      local fragment = unescape_url(raw_frag)
-      local target_doc = ctx.doc_path
-      if raw_path ~= "" then
-        local decoded = unescape_url(raw_path)
-        local resolved = resolve_rel(ctx.input_file or ctx.doc_path:sub(2), decoded)
-        if raw_path:sub(-1) == "/" then
-          resolved = resolved == "" and "index" or (resolved .. "/index")
-          target_doc = "/" .. resolved
-        else
-          local stem, ext = pandoc.path.split_extension(resolved)
-          if ext == "" or ext == ".html" or ext == ".htm" then
-            if ext == "" and not pandoc.path.exists(stem .. ".json") then
-              return nil
-            end
-            target_doc = "/" .. stem
-          elseif DOC_EXTENSIONS[ext] then
-            target_doc = "/" .. stem
-          else
-            return nil
-          end
-        end
-      end
-      return {
-        doc = target_doc,
-        fragment = fragment,
-      }
-    end
-
-    local function default_link_ref(ref, shown)
-      if ref.fragment == "" then
-        return make_role("ref " .. quote_lean_string(ref.doc .. "#"), shown)
-      end
-      local prefix = ref.fragment:match("^([a-z]+)[:-].+")
+    local function default_link_ref(fragment, shown)
+      local prefix = fragment:match("^([a-z]+)[:-].+")
       if prefix == "sec" then
-        return make_role("ref " .. quote_lean_string(ref.doc .. "#" .. ref.fragment), shown)
+        return make_role("ref " .. quote_lean_string(fragment), shown)
       end
-      return make_role(
-        "ref " .. quote_lean_string(ref.doc .. "#" .. ref.fragment) .. " (domain := pandocAnchor)",
-        shown
-      )
-    end
-
-    local function asset_url(url)
-      if not is_local_url(url) then
-        return url
-      end
-      local path, suffix = url:match("^([^?#]*)(.*)$")
-      if path == "" then
-        return url
-      end
-      return "/" .. resolve_rel(ctx.input_file or ctx.doc_path:sub(2), unescape_url(path)) .. suffix
+      return make_role("ref " .. quote_lean_string(fragment) .. " (domain := pandocAnchor)", shown)
     end
 
     local function wrap_span(attr, content, ignored_classes)
@@ -393,8 +289,7 @@ function M.make_writer(overrides)
       Image = function(el)
         local alt = el.attributes.alt or pandoc.utils.stringify(el.caption)
         alt = (alt:gsub("[\r\n]+", " "):match("^%s*(.-)%s*$"))
-        local url = asset_url(el.src)
-        local rendered = "![" .. escape_verso_text(alt) .. "](" .. escape_url(url) .. ")"
+        local rendered = "![" .. escape_verso_text(alt) .. "](" .. escape_url(el.src) .. ")"
         local attr = el.attr:clone()
         -- Drop image-only presentation attributes when deciding whether to wrap in {span}.
         attr.attributes.alt = nil
@@ -408,18 +303,18 @@ function M.make_writer(overrides)
       end,
       Link = function(el)
         local shown = render_inlines(el.content)
-        local ref = resolve_reference(el.target)
         local rendered
-        if ref then
+        local raw_frag = el.target:match("^#(.+)$")
+        if raw_frag then
+          local fragment = unescape_url(raw_frag)
           if overrides.resolve_link then
-            rendered = overrides.resolve_link(ref, shown, ctx, default_link_ref)
+            rendered = overrides.resolve_link(fragment, shown, ctx, default_link_ref)
           else
-            rendered = default_link_ref(ref, shown)
+            rendered = default_link_ref(fragment, shown)
           end
         else
-          local url = asset_url(el.target)
-          local label = shown ~= "" and shown or escape_verso_text(url)
-          rendered = "[" .. label .. "](" .. escape_url(url) .. ")"
+          local label = shown ~= "" and shown or escape_verso_text(el.target)
+          rendered = "[" .. label .. "](" .. escape_url(el.target) .. ")"
         end
         local attr = el.attr:clone()
         if el.title ~= "" then
@@ -517,15 +412,15 @@ function M.make_writer(overrides)
       assert(
         #tbl.bodies == 1 and #tbl.head.rows <= 1 and #tbl.foot.rows == 0
           and #tbl.bodies[1].head == 0 and tbl.bodies[1].row_head_columns == 0,
-        ctx.doc_path .. ": unsupported table layout (multiple bodies, multi-row header, footer, or row headers)"
+        "unsupported table layout (multiple bodies, multi-row header, footer, or row headers)"
       )
       local rows = {}
       local function append_rows(source)
         for _, row in ipairs(source) do
-          assert(#row.cells == #tbl.colspecs, ctx.doc_path .. ": non-rectangular table")
+          assert(#row.cells == #tbl.colspecs, "non-rectangular table")
           rows[#rows + 1] = "*"
           for _, cell in ipairs(row.cells) do
-            assert(cell.row_span == 1 and cell.col_span == 1, ctx.doc_path .. ": spanning table cell is unsupported")
+            assert(cell.row_span == 1 and cell.col_span == 1, "spanning table cell is unsupported")
             local body = render_blocks(cell.contents, false)
             if body:find("\n", 1, true) then
               rows[#rows + 1] = "  *\n" .. indent_lines(body, "    ")
@@ -539,7 +434,7 @@ function M.make_writer(overrides)
       end
       append_rows(tbl.head.rows)
       append_rows(tbl.bodies[1].body)
-      assert(#rows > 0, ctx.doc_path .. ": empty table")
+      assert(#rows > 0, "empty table")
       local header = #tbl.head.rows == 1 and "table +header" or "table"
       return make_directive(header, table.concat(rows, "\n"))
     end
@@ -624,7 +519,7 @@ function M.make_writer(overrides)
         local out = string.rep("#", #ctx.header_stack) .. " " .. text
         local meta_lines = {}
         if el.identifier ~= "" then
-          meta_lines[#meta_lines + 1] = "tag := " .. quote_lean_string(ctx.doc_path .. "#" .. el.identifier)
+          meta_lines[#meta_lines + 1] = "tag := " .. quote_lean_string(el.identifier)
         end
         if el.classes:includes("unnumbered") then
           meta_lines[#meta_lines + 1] = "number := false"
@@ -723,12 +618,7 @@ function M.make_writer(overrides)
           "",
           "open Verso.Genre Verso.Genre.Manual PandocVerso",
           "",
-          "set_option pandocVerso.anchorPrefix " .. quote_lean_string(ctx.doc_path .. "#"),
-          "",
           "#doc (Manual) " .. quote_lean_string(ctx.title) .. " =>",
-          "%%%",
-          "tag := " .. quote_lean_string(ctx.doc_path .. "#"),
-          "%%%",
         }, "\n")
       end
       if body ~= "" then
@@ -741,7 +631,6 @@ function M.make_writer(overrides)
   end
 end
 
--- Default Pandoc Custom Writer entry points (Layer 1: generic Verso).
 function Template()
   return "$body$"
 end

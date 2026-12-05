@@ -7,11 +7,6 @@ namespace PandocVerso
 
 abbrev Attributes := Array (String × String)
 
-register_option pandocVerso.anchorPrefix : String := {
-  defValue := ""
-  descr := "Root-relative document prefix (e.g. \"/notes#\") for Pandoc anchors"
-}
-
 private structure ContainerArgs where
   args : Array Doc.Arg
 
@@ -35,8 +30,7 @@ private meta def ContainerArgs.resolve (cfg : ContainerArgs) : DocElabM (String 
   unless classes.isEmpty do
     attrs := attrs.push ("class", String.intercalate " " classes.toList)
   let some id := sourceId | return ("", attrs)
-  let key := pandocVerso.anchorPrefix.get (← getOptions) ++ id
-  return (key, attrs.push ("id", id))
+  return (id, attrs.push ("id", id))
 
 private def withId (attributes : Attributes) (generatedId : Option String) : Attributes :=
   match generatedId with

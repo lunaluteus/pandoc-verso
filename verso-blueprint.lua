@@ -2,7 +2,7 @@
 -- Composes `verso.lua` (Layer 1) and specializes:
 --   1. Statement Divs (definition, proposition, lemma, theorem, corollary) -> VersoBlueprint directives
 --   2. Proof Divs -> `:::proof "<preceding-statement-id>"` (lifting nested proofs after their statement)
---   3. Statement Links -> `{bpref "<id>"}[...]`
+--   3. Intra-document statement Links (`#def-*`, `#lem-*`, `#prp-*`, `#thm-*`, `#cor-*`) -> `{bpref "<id>"}[...]`
 --
 -- Usage:
 --   pandoc --from=json --to=verso-blueprint.lua notes.json
@@ -74,23 +74,18 @@ function M.make_writer(overrides)
         "",
         "open Verso.Genre Verso.Genre.Manual Informal PandocVerso",
         "",
-        "set_option pandocVerso.anchorPrefix " .. h.quote_lean_string(ctx.doc_path .. "#"),
-        "",
         "#doc (Manual) " .. h.quote_lean_string(ctx.title) .. " =>",
-        "%%%",
-        "tag := " .. h.quote_lean_string(ctx.doc_path .. "#"),
-        "%%%",
       }, "\n")
     end,
 
-    resolve_link = function(ref, shown, ctx, super)
+    resolve_link = function(fragment, shown, ctx, super)
       if user_resolve_link then
-        return user_resolve_link(ref, shown, ctx, super)
+        return user_resolve_link(fragment, shown, ctx, super)
       end
-      if ref.fragment ~= "" and STATEMENTS[label_prefix(ref.fragment)] then
-        return h.make_role("bpref " .. h.quote_lean_string(ref.fragment), shown)
+      if STATEMENTS[label_prefix(fragment)] then
+        return h.make_role("bpref " .. h.quote_lean_string(fragment), shown)
       end
-      return super(ref, shown)
+      return super(fragment, shown)
     end,
 
     Block = {
@@ -100,7 +95,7 @@ function M.make_writer(overrides)
         end
         local kind = statement_kind(el)
         if kind then
-          assert(el.identifier ~= "", ctx.doc_path .. ": unlabeled " .. kind .. " environment")
+          assert(el.identifier ~= "", "unlabeled " .. kind .. " environment")
           ctx.last_statement = el.identifier
           local body_blocks = {}
           local nested_proofs = {}
@@ -127,7 +122,7 @@ function M.make_writer(overrides)
         end
 
         if is_proof(el) then
-          assert(ctx.last_statement, ctx.doc_path .. ": proof has no preceding statement")
+          assert(ctx.last_statement, "proof has no preceding statement")
           return h.make_directive(
             "proof " .. h.quote_lean_string(ctx.last_statement),
             ctx.render_blocks(el.content, false)

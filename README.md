@@ -1,13 +1,13 @@
 # pandoc-verso
 
-A standalone **Pandoc 3 Custom Lua Writer** that converts Pandoc AST directly into [Lean Verso](https://github.com/leanprover/verso) documents—no intermediate Markdown/Djot writer required.
+A pure, single-document **Pandoc 3 Custom Lua Writer** that converts Pandoc AST directly into [Lean Verso](https://github.com/leanprover/verso) documents—no intermediate Markdown/Djot writer, no filesystem probing, and no hidden file-level options.
 
 ## Two-layer design
 
 1. **`verso.lua` (Layer 1 — Generic Verso)**:
-   Converts every standard Pandoc `Block`, `Inline`, `Link`, and `Meta` node into native Verso + `VersoManual` syntax, using only one symmetric custom container pair (`:::div` and `{span}`) to preserve attributes (`id`, `+class`, `(k := "v")`) and anchors.
+   Converts every standard Pandoc `Block`, `Inline`, `Link`, and `Meta` node into native Verso + `VersoManual` syntax, using only one symmetric custom container pair (`:::div` and `{span}`) to preserve attributes (`id`, `+class`, `(k := "v")`) and intra-document anchors.
 2. **`verso-blueprint.lua` (Layer 2 — VersoBlueprint)**:
-   Composes `verso.lua` directly and overrides only statement/proof `Div`s (`:::definition`, `:::lemma_`, `:::proposition`, `:::theorem`, `:::corollary`, `:::proof`) and statement `Link`s (`{bpref}`).
+   Composes `verso.lua` directly and overrides only statement/proof `Div`s (`:::definition`, `:::lemma_`, `:::proposition`, `:::theorem`, `:::corollary`, `:::proof`) and intra-document statement `Link`s (`{bpref}`).
 
 ## Usage
 
@@ -20,7 +20,7 @@ pandoc --from=json --to=verso.lua notes.json
 # Layer 2: VersoBlueprint body
 pandoc --from=json --to=verso-blueprint.lua notes.json
 
-# Standalone Lean file (adds imports, anchorPrefix option, and #doc header)
+# Standalone Lean file (adds imports and #doc header)
 pandoc --from=json --to=verso-blueprint.lua --standalone notes.json
 ```
 
@@ -32,11 +32,11 @@ pandoc --from=markdown --to=verso.lua example.md
 
 ## Minimal Lean companion
 
-[`lean/PandocVerso/Markup.lean`](lean/PandocVerso/Markup.lean) provides the single pair of Verso extensions used by the writer:
+[`lean/PandocVerso/Markup.lean`](lean/PandocVerso/Markup.lean) (~75 lines) provides the single pair of Verso extensions used by the writer:
 
 - `:::div` (block container)
 - `{span}` (inline container)
-- `pandocVerso.anchorPrefix` option + `pandocAnchor` domain registration for `id` attributes
+- `pandocAnchor` domain registration for `id` attributes
 
 ## Examples
 

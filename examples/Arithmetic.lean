@@ -3,16 +3,11 @@ import PandocVerso.Markup
 
 open Verso.Genre Verso.Genre.Manual Informal PandocVerso
 
-set_option pandocVerso.anchorPrefix "/arithmetic#"
-
 #doc (Manual) "Arithmetic Notes" =>
-%%%
-tag := "/arithmetic#"
-%%%
 
 # Addition
 %%%
-tag := "/arithmetic#sec:addition"
+tag := "sec:addition"
 %%%
 
 :::definition "def:zero"
@@ -24,7 +19,7 @@ tag := "/arithmetic#sec:addition"
 :::
 
 :::theorem "thm:succ"
-*Theorem 3* (Successor law).  _By Lemma {span (reference := "lem:zero") («reference-type» := "ref")}[{bpref "lem:zero"}[2]] and Section {span (reference := "sec:addition") («reference-type» := "ref")}[{ref "/arithmetic#sec:addition"}[1]], every $`n \in \mathbb{N}` satisfies $`n + 1 = \operatorname{succ}(n)`._
+*Theorem 3* (Successor law).  _By Lemma {span (reference := "lem:zero") («reference-type» := "ref")}[{bpref "lem:zero"}[2]] and Section {span (reference := "sec:addition") («reference-type» := "ref")}[{ref "sec:addition"}[1]], every $`n \in \mathbb{N}` satisfies $`n + 1 = \operatorname{succ}(n)`._
 :::
 
 :::proof "thm:succ"
