@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: leanprover/lean-action@v1
         with:
-          lean-package-root: lean
+          lake-package-directory: lean
           build: 'false'
       - name: Build PandocVerso and elaborate all golden outputs
         run: python3 lean/check.py
