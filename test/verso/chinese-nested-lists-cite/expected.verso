@@ -1,0 +1,22 @@
+# 中文标题 _斜体_
+%%%
+tag := "sec-zh"
+%%%
+
+中文_强调_和*加粗*。Euclid ({ref "ref-euclid" (domain := pandocAnchor)}[1908])[^1]
+
+- Outer
+
+  - Inner
+
+  2. Two
+
+::::div "refs" +references
+:::div "ref-euclid" +«csl-entry»
+Euclid. 1908.
+:::
+::::
+
+[^1]: 外层脚注[^2]
+
+[^2]: 内层脚注

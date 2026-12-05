@@ -1,0 +1,22 @@
+:::table +header
+*
+  * A
+  * B
+*
+  *
+  * val
+:::
+
+-
+- non-empty
+
+: empty-def
+
+  {span}[]
+
+# 中文节
+%%%
+tag := "sec-中文"
+%%%
+
+{ref "sec-中文"}[jump]

@@ -1,0 +1,62 @@
+{
+  "pandoc-api-version": [
+    1,
+    23,
+    1
+  ],
+  "meta": {},
+  "blocks": [
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Str",
+          "c": "A"
+        },
+        {
+          "t": "Emph",
+          "c": [
+            {
+              "t": "Space"
+            },
+            {
+              "t": "Str",
+              "c": "hi"
+            },
+            {
+              "t": "Space"
+            }
+          ]
+        },
+        {
+          "t": "Strong",
+          "c": [
+            {
+              "t": "Str",
+              "c": "bold"
+            },
+            {
+              "t": "Space"
+            }
+          ]
+        },
+        {
+          "t": "Emph",
+          "c": []
+        },
+        {
+          "t": "Strong",
+          "c": [
+            {
+              "t": "Space"
+            }
+          ]
+        },
+        {
+          "t": "Str",
+          "c": "Z"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+{
+  "pandoc-api-version": [
+    1,
+    23,
+    1
+  ],
+  "meta": {
+    "title": {
+      "t": "MetaInlines",
+      "c": [
+        {
+          "t": "Str",
+          "c": "notes"
+        }
+      ]
+    }
+  },
+  "blocks": [
+    {
+      "t": "Div",
+      "c": [
+        [
+          "thm-1",
+          [
+            "theorem"
+          ],
+          []
+        ],
+        [
+          {
+            "t": "Para",
+            "c": [
+              {
+                "t": "Span",
+                "c": [
+                  [
+                    "",
+                    [
+                      "theorem-title"
+                    ],
+                    []
+                  ],
+                  [
+                    {
+                      "t": "Strong",
+                      "c": [
+                        {
+                          "t": "Str",
+                          "c": "Theorem 1"
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              },
+              {
+                "t": "Space"
+              },
+              {
+                "t": "Str",
+                "c": "Body."
+              }
+            ]
+          },
+          {
+            "t": "Div",
+            "c": [
+              [
+                "",
+                [
+                  "proof"
+                ],
+                []
+              ],
+              [
+                {
+                  "t": "Para",
+                  "c": [
+                    {
+                      "t": "Span",
+                      "c": [
+                        [
+                          "",
+                          [
+                            "proof-title"
+                          ],
+                          []
+                        ],
+                        [
+                          {
+                            "t": "Emph",
+                            "c": [
+                              {
+                                "t": "Str",
+                                "c": "Proof."
+                              }
+                            ]
+                          }
+                        ]
+                      ]
+                    },
+                    {
+                      "t": "Space"
+                    },
+                    {
+                      "t": "Str",
+                      "c": "QED."
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "Div",
+      "c": [
+        [
+          "rem-1",
+          [
+            "proof",
+            "remark"
+          ],
+          []
+        ],
+        [
+          {
+            "t": "Para",
+            "c": [
+              {
+                "t": "Str",
+                "c": "Just a remark."
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

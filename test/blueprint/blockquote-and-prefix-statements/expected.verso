@@ -1,0 +1,19 @@
+> First.
+
+  ```
+  let x := 1
+  ```
+
+  :::div "qdiv" +note
+  Inside.
+  :::
+
+[https://example.com](https://example.com)
+
+:::definition "def:zero"
+Zero.
+:::
+
+:::corollary "cor:one"
+One.
+:::

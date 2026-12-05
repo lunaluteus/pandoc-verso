@@ -1,0 +1,255 @@
+{
+  "pandoc-api-version": [
+    1,
+    23,
+    1
+  ],
+  "meta": {
+    "title": {
+      "t": "MetaInlines",
+      "c": [
+        {
+          "t": "Str",
+          "c": "中文文档"
+        }
+      ]
+    }
+  },
+  "blocks": [
+    {
+      "t": "Header",
+      "c": [
+        1,
+        [
+          "sec-zh",
+          [],
+          []
+        ],
+        [
+          {
+            "t": "Str",
+            "c": "中文标题"
+          },
+          {
+            "t": "Space"
+          },
+          {
+            "t": "Emph",
+            "c": [
+              {
+                "t": "Str",
+                "c": "斜体"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "Para",
+      "c": [
+        {
+          "t": "Str",
+          "c": "中文"
+        },
+        {
+          "t": "Emph",
+          "c": [
+            {
+              "t": "Str",
+              "c": "强调"
+            }
+          ]
+        },
+        {
+          "t": "Str",
+          "c": "和"
+        },
+        {
+          "t": "Strong",
+          "c": [
+            {
+              "t": "Str",
+              "c": "加粗"
+            }
+          ]
+        },
+        {
+          "t": "Str",
+          "c": "。"
+        },
+        {
+          "t": "Cite",
+          "c": [
+            [
+              {
+                "citationId": "euclid",
+                "citationPrefix": [],
+                "citationSuffix": [],
+                "citationMode": {
+                  "t": "AuthorInText"
+                },
+                "citationNoteNum": 1,
+                "citationHash": 0
+              }
+            ],
+            [
+              {
+                "t": "Str",
+                "c": "Euclid ("
+              },
+              {
+                "t": "Link",
+                "c": [
+                  [
+                    "",
+                    [],
+                    []
+                  ],
+                  [
+                    {
+                      "t": "Str",
+                      "c": "1908"
+                    }
+                  ],
+                  [
+                    "#ref-euclid",
+                    ""
+                  ]
+                ]
+              },
+              {
+                "t": "Str",
+                "c": ")"
+              }
+            ]
+          ]
+        },
+        {
+          "t": "Note",
+          "c": [
+            {
+              "t": "Para",
+              "c": [
+                {
+                  "t": "Str",
+                  "c": "外层脚注"
+                },
+                {
+                  "t": "Note",
+                  "c": [
+                    {
+                      "t": "Para",
+                      "c": [
+                        {
+                          "t": "Str",
+                          "c": "内层脚注"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "t": "BulletList",
+      "c": [
+        [
+          {
+            "t": "Para",
+            "c": [
+              {
+                "t": "Str",
+                "c": "Outer"
+              }
+            ]
+          },
+          {
+            "t": "BulletList",
+            "c": [
+              [
+                {
+                  "t": "Plain",
+                  "c": [
+                    {
+                      "t": "Str",
+                      "c": "Inner"
+                    }
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "t": "OrderedList",
+            "c": [
+              [
+                2,
+                {
+                  "t": "Decimal"
+                },
+                {
+                  "t": "Period"
+                }
+              ],
+              [
+                [
+                  {
+                    "t": "Plain",
+                    "c": [
+                      {
+                        "t": "Str",
+                        "c": "Two"
+                      }
+                    ]
+                  }
+                ]
+              ]
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "Div",
+      "c": [
+        [
+          "refs",
+          [
+            "references"
+          ],
+          []
+        ],
+        [
+          {
+            "t": "Div",
+            "c": [
+              [
+                "ref-euclid",
+                [
+                  "csl-entry"
+                ],
+                []
+              ],
+              [
+                {
+                  "t": "Para",
+                  "c": [
+                    {
+                      "t": "Str",
+                      "c": "Euclid. 1908."
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

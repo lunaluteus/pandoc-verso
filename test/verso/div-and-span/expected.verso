@@ -1,0 +1,7 @@
+unwrapped div
+
+:::div "box-1" +«note-box» (role := "aside")
+{span "nested-h"}[*Nested*]
+
+plain {span "s1" +«hi-light»}[tagged] {span +kw}[`def`]
+:::

@@ -1,0 +1,19 @@
+:::div "cb"
+````
+```lean
+#check 1
+```
+````
+:::
+
+:::::div "outer" +a
+::::div "mid" +b
+:::div "inner" +c
+deep
+:::
+::::
+:::::
+
+- first para
+
+  second para

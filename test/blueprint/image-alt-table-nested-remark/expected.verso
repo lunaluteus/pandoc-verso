@@ -1,0 +1,24 @@
+![Line one Line two](a.svg)
+
+:::table
+*
+  *
+    - x
+    - y
+  *
+    ```
+    def f := 1
+    ```
+:::
+
+::::theorem "thm-nest"
+Statement.
+
+:::div "rem-in" +proof +remark
+Inner remark.
+:::
+::::
+
+:::proof "thm-nest"
+Extracted proof.
+:::
