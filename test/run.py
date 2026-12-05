@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 """Golden-file test runner for pandoc-verso.
 
-Discovers testcase directories under:
-  - test/verso/     (tested with verso.lua)
-  - test/blueprint/ (tested with verso-blueprint.lua)
-
-Each testcase directory contains:
-  - input.{json,md,tex}             input document
+Discovers testcase directories anywhere under test/ containing an input file:
+  - input.{md,tex,json}             input document (format inferred from extension)
   - args.txt (optional)             extra pandoc flags (plus --stdin to feed via stdin)
-  - expected.{verso,lean}           exact expected stdout
-    OR expected.err                 expected substring in stderr (non-zero exit)
+  - expected.{verso,lean,err}       Layer 1 (verso.lua) expectation
+  - blueprint-expected.{verso,lean,err}  Layer 2 (verso-blueprint.lua) expectation
+
+A testcase directory may supply Layer 1, Layer 2, or both side by side.
 """
 
 import argparse
@@ -22,9 +20,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TEST_ROOT = ROOT / "test"
-SUITES = [
-    ("verso", ROOT / "verso.lua"),
-    ("blueprint", ROOT / "verso-blueprint.lua"),
+WRITERS = [
+    ("verso", ROOT / "verso.lua", "expected."),
+    ("blueprint", ROOT / "verso-blueprint.lua", "blueprint-expected."),
 ]
 INPUT_FORMATS = {
     ".json": "json",
@@ -48,16 +46,11 @@ def find_single(directory: Path, pattern: str):
     return matches[0] if matches else None
 
 
-def discover_cases(suite_dir: Path):
-    cases = []
-    for path in sorted(suite_dir.rglob("input.*")):
-        if path.suffix in INPUT_FORMATS:
-            cases.append(path.parent)
-    return cases
+def discover_cases(root: Path):
+    return [p.parent for p in sorted(root.rglob("input.*")) if p.suffix in INPUT_FORMATS]
 
 
-def run_case(cmd, writer: Path, case_dir: Path, update: bool):
-    inp = find_single(case_dir, "input.*")
+def run_expectation(cmd, writer: Path, case_dir: Path, inp: Path, exp_file: Path, update: bool):
     fmt = INPUT_FORMATS[inp.suffix]
     args_file = case_dir / "args.txt"
     extra = shlex.split(args_file.read_text(encoding="utf-8")) if args_file.exists() else []
@@ -83,18 +76,14 @@ def run_case(cmd, writer: Path, case_dir: Path, update: bool):
             stderr=subprocess.PIPE,
         )
 
-    err_file = case_dir / "expected.err"
-    if err_file.exists():
-        expected_sub = err_file.read_text(encoding="utf-8").strip()
+    if exp_file.suffix == ".err":
+        expected_sub = exp_file.read_text(encoding="utf-8").strip()
         if proc.returncode == 0:
             return f"expected failure containing {expected_sub!r}, but succeeded"
         if expected_sub not in proc.stderr:
             return f"expected stderr containing {expected_sub!r}, got:\n{proc.stderr}"
         return None
 
-    exp_file = find_single(case_dir, "expected.*")
-    if exp_file is None:
-        return "missing expected.{verso,lean,err}"
     if proc.returncode != 0:
         return f"pandoc exited {proc.returncode}:\n{proc.stderr}"
 
@@ -116,32 +105,6 @@ def run_case(cmd, writer: Path, case_dir: Path, update: bool):
     return None
 
 
-def check_examples(cmd, update: bool):
-    examples_dir = ROOT / "examples"
-    pairs = [
-        ("latex", ROOT / "verso-blueprint.lua", "arithmetic.tex", "Arithmetic.lean"),
-        ("markdown", ROOT / "verso.lua", "notes.md", "Notes.lean"),
-    ]
-    failures = []
-    for fmt, writer, src, dst in pairs:
-        proc = subprocess.run(
-            [*cmd, f"--from={fmt}", f"--to={writer}", "--standalone", src],
-            cwd=examples_dir,
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            check=True,
-        )
-        target = examples_dir / dst
-        if update:
-            target.write_text(proc.stdout, encoding="utf-8")
-        elif proc.stdout != target.read_text(encoding="utf-8"):
-            failures.append((f"examples/{dst}", "generated output differs from committed example"))
-        else:
-            print(f"PASS examples/{dst}")
-    return failures
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--update", action="store_true", help="Overwrite golden files with actual output")
@@ -151,22 +114,28 @@ def main():
     failures = []
     total = 0
 
-    for suite_name, writer in SUITES:
-        for case_dir in discover_cases(TEST_ROOT / suite_name):
-            rel = case_dir.relative_to(TEST_ROOT).as_posix()
+    for case_dir in discover_cases(TEST_ROOT):
+        inp = find_single(case_dir, "input.*")
+        rel = case_dir.relative_to(TEST_ROOT).as_posix()
+        matched_any = False
+        for label, writer, prefix in WRITERS:
+            exp_file = find_single(case_dir, f"{prefix}*")
+            if exp_file is None:
+                continue
+            matched_any = True
             total += 1
-            err = run_case(cmd, writer, case_dir, args.update)
+            err = run_expectation(cmd, writer, case_dir, inp, exp_file, args.update)
+            tag = f"{rel} ({label})"
             if err:
-                print(f"FAIL {rel}\n{err}", file=sys.stderr)
-                failures.append((rel, err))
+                print(f"FAIL {tag}\n{err}", file=sys.stderr)
+                failures.append((tag, err))
             else:
-                print(f"PASS {rel}")
-
-    example_failures = check_examples(cmd, args.update)
-    total += 2
-    for name, err in example_failures:
-        print(f"FAIL {name}: {err}", file=sys.stderr)
-        failures.append((name, err))
+                print(f"PASS {tag}")
+        if not matched_any:
+            total += 1
+            err = "missing expected.* or blueprint-expected.*"
+            print(f"FAIL {rel}\n{err}", file=sys.stderr)
+            failures.append((rel, err))
 
     if failures:
         print(f"\n{len(failures)}/{total} tests failed.", file=sys.stderr)

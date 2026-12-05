@@ -1,9 +1,7 @@
-import VersoBlueprint
-import PandocVerso.Markup
-
-open Verso.Genre Verso.Genre.Manual Informal PandocVerso
-
-#doc (Manual) "notes" =>
+# Section
+%%%
+tag := "sec-1"
+%%%
 
 :::theorem "thm-1"
 {span +«theorem-title»}[*Theorem 1*] Body.
@@ -14,5 +12,5 @@ open Verso.Genre Verso.Genre.Manual Informal PandocVerso
 :::
 
 :::div "rem-1" +proof +remark
-Just a remark.
+See {bpref "thm-1"}[Theorem 1] and {ref "sec-1"}[Section 1].
 :::

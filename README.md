@@ -1,6 +1,6 @@
 # pandoc-verso
 
-A pure, single-document **Pandoc 3 Custom Lua Writer** that converts Pandoc AST directly into [Lean Verso](https://github.com/leanprover/verso) documents—no intermediate Markdown/Djot writer, no filesystem probing, and no hidden file-level options.
+A pure, single-document **[Pandoc 3 Custom Lua Writer](https://pandoc.org/custom-writers.html)** that converts Pandoc AST directly into [Lean Verso](https://github.com/leanprover/verso) documents—no intermediate Markdown/Djot writer, no filesystem probing, and no hidden file-level options.
 
 ## Two-layer design
 
@@ -38,18 +38,18 @@ pandoc --from=markdown --to=verso.lua example.md
 - `{span}` (inline container)
 - `pandocAnchor` domain registration for `id` attributes
 
-## Examples
+## Specification, examples, and tests
 
-- **Layer 1 (Markdown → Verso)**: [`examples/notes.md`](examples/notes.md) → [`examples/Notes.lean`](examples/Notes.lean)
-- **Layer 2 (LaTeX `amsthm` → VersoBlueprint)**: [`examples/arithmetic.tex`](examples/arithmetic.tex) → [`examples/Arithmetic.lean`](examples/Arithmetic.lean)
-
-## Specification & tests
-
-- Full node-by-node specification: [`docs/spec.md`](docs/spec.md)
-- File-based golden testcases live under [`test/verso/`](test/verso/) and [`test/blueprint/`](test/blueprint/) (`input.{json,md,tex}` + `expected.{verso,lean,err}`, optional `args.txt`):
+- Full node-by-node specification with examples: [`docs/spec.md`](docs/spec.md)
+- Human-readable examples double as golden tests, organized by Pandoc input format under [`test/`](test/):
+  - [`test/markdown/showcase/`](test/markdown/showcase/) — comprehensive Markdown showcase (`input.md` → `expected.verso` & `blueprint-expected.verso`)
+  - [`test/markdown/chinese/`](test/markdown/chinese/) — Chinese text, nested lists, citations, and nested footnotes
+  - [`test/tex/arithmetic/`](test/tex/arithmetic/) — standalone LaTeX `amsthm` paper (`input.tex` → `expected.lean` & `blueprint-expected.lean`)
+  - [`test/json/ast-sample/`](test/json/ast-sample/) — Pandoc JSON AST sample (`input.json` → `expected.verso` & `blueprint-expected.verso`)
+  - [`test/edge-cases/`](test/edge-cases/) — focused parser/escaping/error edge cases
 
 ```sh
-python3 test/run.py           # Run all golden tests and example drift checks
+python3 test/run.py           # Run all golden tests
 python3 test/run.py --update  # Refresh golden files after intentional changes
 ```
 

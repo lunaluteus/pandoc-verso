@@ -1,0 +1,16 @@
+# Section
+%%%
+tag := "sec-1"
+%%%
+
+::::div "thm-1" +theorem
+{span +«theorem-title»}[*Theorem 1*] Body.
+
+:::div +proof
+{span +«proof-title»}[_Proof._] QED.
+:::
+::::
+
+:::div "rem-1" +proof +remark
+See {ref "thm-1" (domain := pandocAnchor)}[Theorem 1] and {ref "sec-1"}[Section 1].
+:::

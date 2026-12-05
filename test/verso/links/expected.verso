@@ -1,1 +1,0 @@
-[ext](https://example.com) [other](other.qmd#lem-zero) {ref "sec-one"}[sec] {ref "lem-zero" (domain := pandocAnchor)}[lem] {span +«quarto-xref»}[{ref "fig-1" (domain := pandocAnchor)}[fig]] [wiki](https://en.wikipedia.org/wiki/Ring_%28mathematics%29)

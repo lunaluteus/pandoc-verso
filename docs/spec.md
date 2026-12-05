@@ -1,12 +1,12 @@
 # Pandoc AST to Verso Specification
 
-`pandoc-verso` is a pure single-document **Pandoc 3 Custom Lua Writer** (`--to=verso.lua`, `--to=verso-blueprint.lua`) that converts a self-contained Pandoc AST directly into Lean Verso source text without routing through Markdown or Djot.
+`pandoc-verso` is a pure single-document **[Pandoc 3 Custom Lua Writer](https://pandoc.org/custom-writers.html)** (`--to=verso.lua`, `--to=verso-blueprint.lua`) that converts a self-contained [Pandoc AST](https://pandoc.org/lua-filters.html#pandoc-ast) directly into [Lean Verso](https://github.com/leanprover/verso) source text without routing through Markdown or Djot.
 
 Cross-document assembly and multi-file link rewriting are intentionally out of scope (left to upper-layer tooling).
 
 ## Design principles
 
-1. **Minimal Verso surface**: Target native Verso, `VersoManual`, and `VersoBlueprint` syntax. The only custom Verso extensions are one symmetric container pair—`:::div` (block) and `{span}` (inline)—defined in [`lean/PandocVerso/Markup.lean`](../lean/PandocVerso/Markup.lean).
+1. **Minimal Verso surface**: Target native [Verso](https://github.com/leanprover/verso), `VersoManual`, and [VersoBlueprint](https://github.com/leanprover/verso-blueprint/blob/main/doc/MANUAL.md) syntax. The only custom Verso extensions are one symmetric container pair—`:::div` (block) and `{span}` (inline)—defined in [`lean/PandocVerso/Markup.lean`](../lean/PandocVerso/Markup.lean).
 2. **Two-layer composition**:
    - **Layer 1 (`verso.lua`)**: Pure generic Pandoc AST → Verso writer (zero filesystem access, zero hidden options).
    - **Layer 2 (`verso-blueprint.lua`)**: Composes `verso.lua` and overrides only statement/proof `Div`s and intra-document statement `Link`s (`{bpref}`).
@@ -15,7 +15,7 @@ Cross-document assembly and multi-file link rewriting are intentionally out of s
 
 ## Output modes
 
-Following standard Pandoc convention:
+Following Pandoc's standard [fragment vs standalone](https://pandoc.org/MANUAL.html#option--standalone) convention:
 
 - **Default (fragment mode)**: Emits pure Verso markup (document body and footnotes), with no Lean `import`, `open`, or `#doc` header.
 - **`-s` / `--standalone`**: Wraps the output in a minimal compilable Lean file header (`import`, `open`, and `#doc (Manual) "<title>" =>`, with `<title>` taken from `Meta.title` or the input filename stem).
@@ -26,7 +26,7 @@ Following standard Pandoc convention:
 
 ### Paragraphs, line blocks, and escaping
 
-`Para` and `Plain` emit ordinary paragraphs. Special Verso inline characters (`\`, `*`, `_`, `` ` ``, `[`, `]`, `{`, `}`, `$`) and leading block openers (`#`, `>`, `:`, `%`, `- `, `+ `, `* `, `1. `) are escaped. `LineBlock` emits one paragraph per line. `HorizontalRule` is omitted.
+`Para` and `Plain` emit ordinary paragraphs. Special Verso inline characters (`\`, `*`, `_`, `` ` ``, `[`, `]`, `{`, `}`, `$`) and leading block openers (`#`, `>`, `:`, `%`, `- `, `+ `, `* `, `1. `) are escaped. [Line blocks](https://pandoc.org/MANUAL.html#line-blocks) (`LineBlock`) emit one paragraph per line. `HorizontalRule` is omitted (Verso has no native `<hr>`).
 
 **Pandoc Markdown**
 
@@ -55,7 +55,7 @@ Line 2
 
 ### Headings
 
-Top-level `Header`s emit native `#` headings, flattening skipped levels to satisfy Verso's hierarchy rule. Non-empty `id` emits `tag := "<id>"`, and class `unnumbered` emits `number := false`. Headings nested inside a block (which Verso disallows) degrade to bold paragraphs (`*...*`), wrapped in `{span}` if attributed.
+Top-level `Header`s emit native `#` headings, flattening skipped levels to satisfy Verso's strict section hierarchy. Non-empty `id` emits `tag := "<id>"` in a Verso metadata block (`%%% ... %%%`), and class `unnumbered` emits `number := false`. Headings nested inside a block (which Verso disallows) degrade to bold paragraphs (`*...*`), wrapped in `{span}` if attributed.
 
 **Pandoc Markdown**
 
@@ -82,10 +82,10 @@ number := false
 
 ### Divs, Spans, and container attributes
 
-An element is *attributed* if its `id` is non-empty, it has at least one class, or it has at least one key-value attribute:
+Pandoc's [fenced divs](https://pandoc.org/MANUAL.html#divs-and-spans) (`Div`) and [bracketed spans](https://pandoc.org/MANUAL.html#divs-and-spans) (`Span`) carry an `(id, classes, attributes)` triple. An element is *attributed* if its `id` is non-empty, it has at least one class, or it has at least one key-value attribute:
 
-- `id` → positional string argument `"id"` (registered directly in the `pandocAnchor` domain)
-- each class → flag `+cls` (quoting non-identifiers as `+«cls»`)
+- `id` → positional string argument `"id"` (registered directly in Verso's `pandocAnchor` domain)
+- each class → flag `+cls` (quoting non-identifiers with Lean guillemets as `+«cls»`)
 - each attribute `(k, v)` → named argument `(k := "v")` (sorted by key; HTML `on*` event handler attributes raise an error)
 
 Unattributed `Div`s and `Span`s are unwrapped. Attributed blocks (`Div`, `CodeBlock`, `Figure`, `Table`) wrap in `:::div` (dynamically lengthening the `:` fence when nested); attributed inlines (`Span`, `Code`, `Link`, `Image`) wrap in `{span}`.
@@ -115,7 +115,7 @@ A {span "s1" +«hi-light»}[tagged] word and {span +kw}[`def`].
 - `BlockQuote`: `> ` on the first line, 2-space continuation indent for subsequent lines and nested blocks.
 - `BulletList`: `- ...`.
 - `OrderedList`: `N. ...`, preserving the starting number.
-- `DefinitionList`: `: term` followed by indented body (or `{span}[]` if the body is empty).
+- [Definition lists](https://pandoc.org/MANUAL.html#definition-lists) (`DefinitionList`): `: term` followed by indented body (or `{span}[]` if the body is empty).
 
 **Pandoc Markdown**
 
@@ -158,7 +158,7 @@ Term
 
 ### Code blocks and raw blocks
 
-`CodeBlock` and `RawBlock` emit plain fenced code blocks (```` ``` ````, lengthening the backtick fence when the content contains backticks). Attributed `CodeBlock`s wrap in `:::div`.
+`CodeBlock` and [raw blocks](https://pandoc.org/MANUAL.html#generic-raw-attribute) (`RawBlock`) emit plain fenced code blocks (```` ``` ````, lengthening the backtick fence when the content contains backticks; no language tag is placed on the fence because Verso interprets ```` ```name ```` as a code block expander). Attributed `CodeBlock`s wrap in `:::div`.
 
 **Pandoc Markdown**
 
@@ -188,7 +188,7 @@ print(1)
 
 ### Figures and images
 
-`Image` emits `![alt](url)` (collapsing newlines in `alt` to spaces). Non-empty `title` becomes `(title := "...")`; attributes beyond `alt`/`width`/`height` wrap the image in `{span}`. `Figure` emits its content followed by its caption blocks, wrapped in `:::div` if attributed.
+`Image` emits `![alt](url)` (collapsing newlines in `alt` to spaces). Non-empty `title` becomes `(title := "...")`; attributes beyond `alt`/`width`/`height` wrap the image in `{span}`. [Figures](https://pandoc.org/MANUAL.html#images) (`Figure`) emit their content followed by caption blocks, wrapped in `:::div` if attributed.
 
 **Pandoc Markdown**
 
@@ -208,7 +208,7 @@ A caption
 
 ### Tables
 
-`Table` emits `VersoManual`'s `:::table` (adding `+header` when a header row is present), preceded by any caption blocks and wrapped in `:::div` if attributed. Column alignments and widths are ignored; spanning cells, multiple bodies, footers, or empty tables raise a conversion error.
+`Table` emits `VersoManual`'s built-in `:::table` directive (adding `+header` when a header row is present), preceded by any caption blocks and wrapped in `:::div` if attributed. Column alignments and widths are ignored; spanning cells, multiple bodies, footers, or empty tables raise a conversion error.
 
 **Pandoc Markdown**
 
@@ -241,11 +241,11 @@ Table caption
 
 - `Emph` / `Strong` → `_..._` / `*...*` (hoisting leading/trailing whitespace outside delimiters; empty spans are omitted).
 - `Code` / `RawInline` → backtick-fenced inline code (attributed `Code` wraps in `{span}`).
-- `Math` → `` $`...` `` (`InlineMath`) / `` $$`...` `` (`DisplayMath`).
+- `Math` → `` $`...` `` (`InlineMath`) / `` $$`...` `` (`DisplayMath`), matching Verso's math syntax.
 - Adjacent backtick-delimited spans (e.g. `Code` + `Code` or `Math` + `Code`) are separated by a space so Verso's lexer does not merge touching backticks.
 - `Quoted` → `‘...’` / `“...”`.
 - `Cite` → unwraps and converts its rendered inline content.
-- `LineBreak` → space; `Superscript`, `Subscript`, `Strikeout`, `Underline`, `SmallCaps` → unwrap text (formatting dropped).
+- `LineBreak` → space; `Superscript`, `Subscript`, `Strikeout`, `Underline`, `SmallCaps` → unwrap text (formatting dropped, as Verso has no native equivalents).
 
 **Pandoc Markdown**
 
@@ -267,7 +267,7 @@ _em_ *bold* ``a`b`` `<b>raw</b>` $`x + y` $$`z^2`
 
 Only `#fragment` destinations are treated as intra-document cross-references. All other destinations emit ordinary `[text](url)` links verbatim (falling back to escaped `url` if `text` is empty). Non-empty `title` is preserved as `(title := "...")`, and attributed links wrap in `{span}`.
 
-- `#sec-*` or `#sec:*` → `{ref "<id>"}[text]`
+- `#sec-*` or `#sec:*` → `{ref "<id>"}[text]` (resolving against `VersoManual`'s section tags)
 - Any other `#<id>` → `{ref "<id>" (domain := pandocAnchor)}[text]`
 - Anything else → `[text](url)`
 
@@ -285,7 +285,7 @@ Only `#fragment` destinations are treated as intra-document cross-references. Al
 
 ### Footnotes
 
-`Note` emits `[^n]` inline and appends `[^n]: ...` definitions at the end of the document, flattening multi-paragraph notes into inlines.
+[Footnotes](https://pandoc.org/MANUAL.html#footnotes) (`Note`) emit `[^n]` inline and append `[^n]: ...` definitions at the end of the document, flattening multi-paragraph notes into inlines (Verso footnote definitions hold inline content).
 
 **Pandoc Markdown**
 
@@ -309,7 +309,7 @@ Text with a note.[^1]
 
 ## Layer 2 (`verso-blueprint.lua`): VersoBlueprint specialization
 
-Composes `verso.lua` and overrides statements, proofs, and statement links.
+Composes `verso.lua` and specializes theorem-like statements, proofs, and statement links for [VersoBlueprint](https://github.com/leanprover/verso-blueprint/blob/main/doc/GETTING_STARTED.md#choose-labels-first).
 
 ### Statements and proofs
 
