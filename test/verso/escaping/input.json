@@ -1,4 +1,0 @@
-{"pandoc-api-version":[1,23,1],"meta":{},"blocks":[
-  {"t":"Para","c":[{"t":"Str","c":"#not-heading"},{"t":"Space"},{"t":"Str","c":"*star*"},{"t":"Space"},{"t":"Str","c":"[br]"},{"t":"Space"},{"t":"Str","c":"$1"}]},
-  {"t":"Para","c":[{"t":"Str","c":"1."},{"t":"Space"},{"t":"Str","c":"not-list"}]}
-]}

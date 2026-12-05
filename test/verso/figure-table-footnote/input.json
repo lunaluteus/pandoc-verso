@@ -1,5 +1,0 @@
-{"pandoc-api-version":[1,23,1],"meta":{},"blocks":[
-  {"t":"Figure","c":[["fig-1",[],[]],[null,[{"t":"Plain","c":[{"t":"Str","c":"A caption"}]}]],[{"t":"Plain","c":[{"t":"Image","c":[["",[],[["alt","Alt text"],["width","50%"]]],[],["assets/a.svg",""]]}]}]]},
-  {"t":"Table","c":[["tbl-1",[],[]],[null,[{"t":"Plain","c":[{"t":"Str","c":"Table cap"}]}]],[[{"t":"AlignLeft"},{"t":"ColWidth","c":0.5}],[{"t":"AlignRight"},{"t":"ColWidthDefault"}]],[["",[],[]],[[["",[],[]],[[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"A"}]}]],[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"B"}]}]]]]]],[[["",[],[]],0,[],[[["",[],[]],[[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"1"}]}]],[["",[],[]],{"t":"AlignDefault"},1,1,[{"t":"Plain","c":[{"t":"Str","c":"2"}]}]]]]]]],[["",[],[]],[]]]},
-  {"t":"Para","c":[{"t":"Str","c":"Note"},{"t":"Note","c":[{"t":"Para","c":[{"t":"Str","c":"First."}]},{"t":"Para","c":[{"t":"Str","c":"Second."}]}]}]}
-]}

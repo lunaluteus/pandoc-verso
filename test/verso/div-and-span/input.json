@@ -1,4 +1,0 @@
-{"pandoc-api-version":[1,23,1],"meta":{},"blocks":[
-  {"t":"Div","c":[["",[],[]],[{"t":"Para","c":[{"t":"Str","c":"unwrapped div"}]}]]},
-  {"t":"Div","c":[["box-1",["note-box"],[["role","aside"]]],[{"t":"Header","c":[2,["nested-h",[],[]],[{"t":"Str","c":"Nested"}]]},{"t":"Para","c":[{"t":"Span","c":[["",[],[]],[{"t":"Str","c":"plain"}]]},{"t":"Space"},{"t":"Span","c":[["s1",["hi-light"],[]],[{"t":"Str","c":"tagged"}]]},{"t":"Space"},{"t":"Code","c":[["",["kw"],[]],"def"]}]}]]}
-]}

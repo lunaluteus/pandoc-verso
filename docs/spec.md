@@ -20,69 +20,331 @@ Following standard Pandoc convention:
 - **Default (fragment mode)**: Emits pure Verso markup (document body and footnotes), with no Lean `import`, `open`, or `#doc` header.
 - **`-s` / `--standalone`**: Wraps the output in a minimal compilable Lean file header (`import`, `open`, and `#doc (Manual) "<title>" =>`, with `<title>` taken from `Meta.title` or the input filename stem).
 
-## Container syntax (`:::div` and `{span}`)
-
-An element is *attributed* if its `id` is non-empty, it has at least one class, or it has at least one key-value attribute.
-
-- `id` → positional string argument `"id"` (registered directly in the `pandocAnchor` domain)
-- each class → flag `+cls` (quoting non-identifiers as `+«cls»`)
-- each attribute `(k, v)` → named argument `(k := "v")` (sorted by key; HTML event handler attributes starting with `on` raise a conversion error)
+---
 
 ## Layer 1 (`verso.lua`): Standard Pandoc AST → Verso
 
-### Blocks
+### Paragraphs, line blocks, and escaping
 
-| Pandoc `Block` | Verso output |
-| --- | --- |
-| `Plain`, `Para` | Ordinary paragraph (escaping leading block openers). |
-| `BlockQuote` | Native blockquote (`> ` on first line, 2-space continuation indent). |
-| `BulletList` | Native unordered list (`- ...`). |
-| `OrderedList` | Native ordered list (`1. ...`), preserving start number. |
-| `DefinitionList` | Native Verso definition list (`: term`, with `{span}[]` placeholder if body is empty). |
-| `CodeBlock` | Plain fenced code block (```` ``` ````). If attributed, wrapped in `:::div`. |
-| `RawBlock` | Plain fenced code block containing the raw text. |
-| `Header` (top-level) | Native `#` heading (flattening skipped levels); emits `tag := "<id>"` if `id` is non-empty and `number := false` if class `unnumbered` is present. |
-| `Header` (nested) | Bold paragraph (`*...*`). If attributed, wrapped in `{span}`. |
-| `Div` | `:::div` if attributed; otherwise unwrap children. |
-| `Figure` | Children followed by caption blocks. If attributed, wrapped in `:::div`. |
-| `Table` | `VersoManual` `:::table` (`+header` if header row present), preceded by caption blocks. If attributed, wrapped in `:::div`. Column alignments/widths ignored; spanning cells, multiple bodies, footers, or empty tables raise an error. |
-| `LineBlock` | One paragraph per line. |
-| `HorizontalRule` | Omitted. |
+`Para` and `Plain` emit ordinary paragraphs. Special Verso inline characters (`\`, `*`, `_`, `` ` ``, `[`, `]`, `{`, `}`, `$`) and leading block openers (`#`, `>`, `:`, `%`, `- `, `+ `, `* `, `1. `) are escaped. `LineBlock` emits one paragraph per line. `HorizontalRule` is omitted.
 
-### Inlines
+**Pandoc Markdown**
 
-| Pandoc `Inline` | Verso output |
-| --- | --- |
-| `Str`, `Space`, `SoftBreak` | Escaped Verso text, space, soft break. |
-| `Emph`, `Strong` | `_..._` and `*...*` (hoisting leading/trailing whitespace outside delimiters). |
-| `Code` | Backtick-fenced inline code. If attributed, wrapped in `{span}`. |
-| `RawInline` | Backtick-fenced inline code containing the raw text. |
-| `Math` | `` $`...` `` (`InlineMath`) / `` $$`...` `` (`DisplayMath`). |
-| `Quoted` | `‘...’` (`SingleQuote`) / `“...”` (`DoubleQuote`). |
-| `Cite` | Unwrap and convert rendered inline content. |
-| `Image` | `![alt](url)` (newlines in `alt` collapsed to spaces). Non-empty `title` is preserved as `(title := "...")`. If attributed (beyond `alt`/`width`/`height`), wrapped in `{span}`. |
-| `Note` | Verso footnote `[^n]` with definition `[^n]: ...` at document end (multi-paragraph notes flattened to inlines). |
-| `Span` | `{span}` if attributed; otherwise unwrap children. |
-| `LineBreak` | Degraded to a space. |
-| `Superscript`, `Subscript`, `Strikeout`, `Underline`, `SmallCaps` | Unwrap child inlines (formatting dropped). |
-| `Link` | See table below. Non-empty `title` is preserved as `(title := "...")`. If attributed, wrapped in `{span}`. |
+```markdown
+#not-heading *star* [br] $1
 
-Adjacent backtick-delimited inline spans (such as two consecutive `Code`/`RawInline` elements, or `Math` immediately followed by `Code`) are separated by a space so Verso's lexer does not merge touching backticks.
+1. not-list
+
+| Line 1
+| Line 2
+
+---
+```
+
+**Verso**
+
+```lean
+\#not-heading \*star\* \[br\] \$1
+
+1\. not-list
+
+Line 1
+
+Line 2
+```
+
+### Headings
+
+Top-level `Header`s emit native `#` headings, flattening skipped levels to satisfy Verso's hierarchy rule. Non-empty `id` emits `tag := "<id>"`, and class `unnumbered` emits `number := false`. Headings nested inside a block (which Verso disallows) degrade to bold paragraphs (`*...*`), wrapped in `{span}` if attributed.
+
+**Pandoc Markdown**
+
+```markdown
+# Intro {#sec-intro}
+
+### Skipped Level {#sec-sub .unnumbered}
+```
+
+**Verso**
+
+```lean
+# Intro
+%%%
+tag := "sec-intro"
+%%%
+
+## Skipped Level
+%%%
+tag := "sec-sub"
+number := false
+%%%
+```
+
+### Divs, Spans, and container attributes
+
+An element is *attributed* if its `id` is non-empty, it has at least one class, or it has at least one key-value attribute:
+
+- `id` → positional string argument `"id"` (registered directly in the `pandocAnchor` domain)
+- each class → flag `+cls` (quoting non-identifiers as `+«cls»`)
+- each attribute `(k, v)` → named argument `(k := "v")` (sorted by key; HTML `on*` event handler attributes raise an error)
+
+Unattributed `Div`s and `Span`s are unwrapped. Attributed blocks (`Div`, `CodeBlock`, `Figure`, `Table`) wrap in `:::div` (dynamically lengthening the `:` fence when nested); attributed inlines (`Span`, `Code`, `Link`, `Image`) wrap in `{span}`.
+
+**Pandoc Markdown**
+
+```markdown
+::: {#box-1 .note-box role="aside"}
+## Nested {#nested-h}
+
+A [tagged]{#s1 .hi-light} word and `def`{.kw}.
+:::
+```
+
+**Verso**
+
+```lean
+:::div "box-1" +«note-box» (role := "aside")
+{span "nested-h"}[*Nested*]
+
+A {span "s1" +«hi-light»}[tagged] word and {span +kw}[`def`].
+:::
+```
+
+### Block quotes and lists
+
+- `BlockQuote`: `> ` on the first line, 2-space continuation indent for subsequent lines and nested blocks.
+- `BulletList`: `- ...`.
+- `OrderedList`: `N. ...`, preserving the starting number.
+- `DefinitionList`: `: term` followed by indented body (or `{span}[]` if the body is empty).
+
+**Pandoc Markdown**
+
+```markdown
+> First paragraph.
+>
+> ```
+> let x := 1
+> ```
+
+- one
+- two
+
+3. third
+4. fourth
+
+Term
+: Definition body.
+```
+
+**Verso**
+
+```lean
+> First paragraph.
+
+  ```
+  let x := 1
+  ```
+
+- one
+- two
+
+3. third
+4. fourth
+
+: Term
+
+  Definition body.
+```
+
+### Code blocks and raw blocks
+
+`CodeBlock` and `RawBlock` emit plain fenced code blocks (```` ``` ````, lengthening the backtick fence when the content contains backticks). Attributed `CodeBlock`s wrap in `:::div`.
+
+**Pandoc Markdown**
+
+````markdown
+``` {#cb1 .python line="1"}
+print(1)
+```
+
+```{=html}
+<div>raw</div>
+```
+````
+
+**Verso**
+
+````lean
+:::div "cb1" +python (line := "1")
+```
+print(1)
+```
+:::
+
+```
+<div>raw</div>
+```
+````
+
+### Figures and images
+
+`Image` emits `![alt](url)` (collapsing newlines in `alt` to spaces). Non-empty `title` becomes `(title := "...")`; attributes beyond `alt`/`width`/`height` wrap the image in `{span}`. `Figure` emits its content followed by its caption blocks, wrapped in `:::div` if attributed.
+
+**Pandoc Markdown**
+
+```markdown
+![A caption](assets/a.svg){#fig-1 alt="Alt text" width="50%"}
+```
+
+**Verso**
+
+```lean
+:::div "fig-1"
+![Alt text](assets/a.svg)
+
+A caption
+:::
+```
+
+### Tables
+
+`Table` emits `VersoManual`'s `:::table` (adding `+header` when a header row is present), preceded by any caption blocks and wrapped in `:::div` if attributed. Column alignments and widths are ignored; spanning cells, multiple bodies, footers, or empty tables raise a conversion error.
+
+**Pandoc Markdown**
+
+```markdown
+| A | B |
+|---|---|
+| 1 | 2 |
+
+: Table caption {#tbl-1}
+```
+
+**Verso**
+
+```lean
+::::div "tbl-1"
+Table caption
+
+:::table +header
+*
+  * A
+  * B
+*
+  * 1
+  * 2
+:::
+::::
+```
+
+### Inline formatting, code, math, quotes, and citations
+
+- `Emph` / `Strong` → `_..._` / `*...*` (hoisting leading/trailing whitespace outside delimiters; empty spans are omitted).
+- `Code` / `RawInline` → backtick-fenced inline code (attributed `Code` wraps in `{span}`).
+- `Math` → `` $`...` `` (`InlineMath`) / `` $$`...` `` (`DisplayMath`).
+- Adjacent backtick-delimited spans (e.g. `Code` + `Code` or `Math` + `Code`) are separated by a space so Verso's lexer does not merge touching backticks.
+- `Quoted` → `‘...’` / `“...”`.
+- `Cite` → unwraps and converts its rendered inline content.
+- `LineBreak` → space; `Superscript`, `Subscript`, `Strikeout`, `Underline`, `SmallCaps` → unwrap text (formatting dropped).
+
+**Pandoc Markdown**
+
+```markdown
+_em_ **bold** ``a`b`` `<b>raw</b>`{=html} $x + y$ $$z^2$$
+
+"hi" 'lo' x^2^ y~i~ ~~old~~ [sc]{.smallcaps}
+```
+
+**Verso**
+
+```lean
+_em_ *bold* ``a`b`` `<b>raw</b>` $`x + y` $$`z^2`
+
+“hi” ‘lo’ x2 yi old sc
+```
 
 ### Links and cross-references
 
-Only `#fragment` destinations are treated as intra-document cross-references. All other destinations (external URLs, relative files, assets) emit ordinary `[text](url)` links verbatim.
+Only `#fragment` destinations are treated as intra-document cross-references. All other destinations emit ordinary `[text](url)` links verbatim (falling back to escaped `url` if `text` is empty). Non-empty `title` is preserved as `(title := "...")`, and attributed links wrap in `{span}`.
 
-| Destination | Verso output |
-| --- | --- |
-| `#sec-*` or `#sec:*` | `{ref "<id>"}[text]` |
-| Any other `#<id>` | `{ref "<id>" (domain := pandocAnchor)}[text]` |
-| Anything else | `[text](url)` (falls back to escaped `url` if `text` is empty) |
+- `#sec-*` or `#sec:*` → `{ref "<id>"}[text]`
+- Any other `#<id>` → `{ref "<id>" (domain := pandocAnchor)}[text]`
+- Anything else → `[text](url)`
+
+**Pandoc Markdown**
+
+```markdown
+[ext](https://example.com) [sec](#sec-one) [fig](#fig-1) [other](other.qmd#lem-zero)
+```
+
+**Verso**
+
+```lean
+[ext](https://example.com) {ref "sec-one"}[sec] {ref "fig-1" (domain := pandocAnchor)}[fig] [other](other.qmd#lem-zero)
+```
+
+### Footnotes
+
+`Note` emits `[^n]` inline and appends `[^n]: ...` definitions at the end of the document, flattening multi-paragraph notes into inlines.
+
+**Pandoc Markdown**
+
+```markdown
+Text with a note.[^1]
+
+[^1]: First paragraph.
+
+    Second paragraph.
+```
+
+**Verso**
+
+```lean
+Text with a note.[^1]
+
+[^1]: First paragraph. Second paragraph.
+```
+
+---
 
 ## Layer 2 (`verso-blueprint.lua`): VersoBlueprint specialization
 
-Composes `verso.lua` and overrides:
+Composes `verso.lua` and overrides statements, proofs, and statement links.
 
-- **Statements**: `Div` with `id` prefix (`def`/`lem`/`prp`/`thm`/`cor` + `-`/`:`) or `classes` (`definition`/`lemma`/`proposition`/`corollary`/`theorem`, specific subclass first) → `:::definition`, `:::lemma_`, `:::proposition`, `:::theorem`, `:::corollary`. Empty `id` raises an error. Content is converted transparently.
-- **Proofs**: `Div` with class `proof` (and not `remark` or `solution`) → `:::proof "<preceding-statement-id>"`. Proofs nested inside a statement are emitted immediately after that statement. A proof with no preceding statement raises an error.
-- **Statement links**: Intra-document `#fragment` links with a statement prefix (`def`/`lem`/`prp`/`thm`/`cor` + `-`/`:`) → `{bpref "<id>"}[text]`.
+### Statements and proofs
+
+- **Statements**: A `Div` whose `id` prefix (before `-` or `:`) is `def`, `prp`, `lem`, `thm`, or `cor`, or whose `classes` contain `definition`, `proposition`, `lemma`, `corollary`, or `theorem` (specific subclasses checked before `theorem`) emits `:::definition`, `:::proposition`, `:::lemma_`, `:::theorem`, or `:::corollary`. An unlabeled statement raises an error. Content is converted transparently.
+- **Proofs**: A `Div` with class `proof` (and not `remark` or `solution`) binds to the most recent statement and emits `:::proof "<statement-id>"`. Proofs nested inside a statement are emitted immediately after that statement. A proof with no preceding statement raises an error.
+- **Statement links**: Intra-document `#fragment` links with a statement prefix (`def`/`prp`/`lem`/`thm`/`cor` + `-`/`:`) emit `{bpref "<id>"}[text]`.
+
+**Pandoc Markdown**
+
+```markdown
+:::: {#thm-1 .theorem}
+[**Theorem 1**]{.theorem-title} Every natural number $n$ satisfies $n + 0 = n$.
+
+::: {.proof}
+[_Proof._]{.proof-title} By induction.
+:::
+::::
+
+::: {#rem-1 .proof .remark}
+See [Theorem 1](#thm-1) and [Intro](#sec-intro).
+:::
+```
+
+**Verso**
+
+```lean
+:::theorem "thm-1"
+{span +«theorem-title»}[*Theorem 1*] Every natural number $`n` satisfies $`n + 0 = n`.
+:::
+
+:::proof "thm-1"
+{span +«proof-title»}[_Proof._] By induction.
+:::
+
+:::div "rem-1" +proof +remark
+See {bpref "thm-1"}[Theorem 1] and {ref "sec-intro"}[Intro].
+:::
+```
