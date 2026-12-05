@@ -662,6 +662,57 @@ def test_adjacent_backtick_inlines():
     assert out == "`\\cite{A}` `\\cite{B}` `x` `y` $`n` `z`\n", repr(out)
 
 
+def test_empty_cells_lists_deflist_and_non_ascii_anchors():
+    ast = doc([
+        {
+            "t": "Table",
+            "c": [
+                attr(),
+                [None, []],
+                [[{"t": "AlignDefault"}, {"t": "ColWidthDefault"}], [{"t": "AlignDefault"}, {"t": "ColWidthDefault"}]],
+                [attr(), [[attr(), [
+                    [attr(), {"t": "AlignDefault"}, 1, 1, [plain(s("A"))]],
+                    [attr(), {"t": "AlignDefault"}, 1, 1, [plain(s("B"))]],
+                ]]]],
+                [[attr(), 0, [], [[attr(), [
+                    [attr(), {"t": "AlignDefault"}, 1, 1, []],
+                    [attr(), {"t": "AlignDefault"}, 1, 1, [plain(s("val"))]],
+                ]]]]],
+                [attr(), []],
+            ],
+        },
+        {"t": "BulletList", "c": [[], [plain(s("non-empty"))]]},
+        {"t": "DefinitionList", "c": [[[s("empty-def")], [[]]]]},
+        {"t": "Header", "c": [1, attr("sec-中文"), [s("中文节")]]},
+        para({"t": "Link", "c": [attr(), [s("jump")], ["#sec-%E4%B8%AD%E6%96%87", ""]]}),
+    ])
+    out = run_writer(VERSO, ast, filename="edge.json")
+    expected = """:::table +header
+*
+  * A
+  * B
+*
+  *
+  * val
+:::
+
+-
+- non-empty
+
+: empty-def
+
+  {span}[]
+
+# 中文节
+%%%
+tag := "/edge#sec-中文"
+%%%
+
+{ref "/edge#sec-中文"}[jump]
+"""
+    assert out == expected, f"Mismatch:\n{out}"
+
+
 def main():
     tests = [
         test_blocks_and_inlines,
@@ -679,6 +730,7 @@ def main():
         test_image_multiline_alt_headerless_table_and_nested_remark,
         test_blockquote_nesting_empty_link_and_prefix_statements,
         test_adjacent_backtick_inlines,
+        test_empty_cells_lists_deflist_and_non_ascii_anchors,
         test_examples_up_to_date,
     ]
     for fn in tests:

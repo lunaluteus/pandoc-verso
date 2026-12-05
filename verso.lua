@@ -605,6 +605,9 @@ function M.make_writer(overrides)
               defs[#defs + 1] = indent_lines(rendered, "  ")
             end
           end
+          if #defs == 0 then
+            defs[1] = "  {span}[]"
+          end
           entries[#entries + 1] = ": " .. term .. "\n\n" .. table.concat(defs, "\n\n")
         end
         return table.concat(entries, "\n\n")
