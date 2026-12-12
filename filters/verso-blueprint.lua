@@ -95,6 +95,7 @@ local function bind_proof(el, target, ctx, super)
     pandoc.log.warn("extra proof for already-proved statement '" .. target .. "'; keeping as div")
     return super(el)
   end
+  assert(not ctx.repeating_cell, "cannot duplicate a Blueprint proof in a merged table cell")
   ctx.statements[target] = true
   return h.make_directive(
     "proof " .. h.quote_lean_string(target),

@@ -208,6 +208,7 @@ function M.make_writer(overrides)
       if attr.identifier == "" then
         return attr
       end
+      assert(not ctx.repeating_cell, "cannot duplicate an anchor in a merged table cell")
       if ctx.seen_anchors[attr.identifier] then
         pandoc.log.warn("duplicate anchor id '" .. attr.identifier .. "' dropped")
         return pandoc.Attr("", attr.classes, attr.attributes)
@@ -428,26 +429,57 @@ function M.make_writer(overrides)
         "unsupported table layout (multiple bodies, multi-row header, footer, or row headers)"
       )
       local rows = {}
+      local width = #tbl.colspecs
+      local merged = false
       local function append_rows(source)
-        for _, row in ipairs(source) do
-          assert(#row.cells == #tbl.colspecs, "merged cells are not supported by Verso")
-          rows[#rows + 1] = "*"
+        -- Earlier row spans may already occupy columns in later rows.
+        local grid = {}
+        for i = 1, #source do
+          grid[i] = {}
+        end
+        for i, row in ipairs(source) do
+          local col = 1
           for _, cell in ipairs(row.cells) do
-            assert(cell.row_span == 1 and cell.col_span == 1, "merged cells are not supported by Verso")
-            local body = render_blocks(cell.contents, false)
-            if body:find("\n", 1, true) then
-              rows[#rows + 1] = "  *\n" .. indent_lines(body, "    ")
-            elseif body == "" then
-              rows[#rows + 1] = "  *"
-            else
-              rows[#rows + 1] = "  * " .. body
+            while grid[i][col] do
+              col = col + 1
             end
+            local height, span = cell.row_span, cell.col_span
+            assert(height >= 1 and span >= 1 and i + height - 1 <= #source and col + span - 1 <= width,
+              "table cell span out of bounds")
+
+            -- Render once so repeated references share the same footnote.
+            local repeating = height > 1 or span > 1
+            merged = merged or repeating
+            local outer = ctx.repeating_cell
+            ctx.repeating_cell = outer or repeating
+            local body = render_blocks(cell.contents, false)
+            ctx.repeating_cell = outer
+            local item = "  *"
+            if body:find("\n", 1, true) then
+              item = item .. "\n" .. indent_lines(body, "    ")
+            elseif body ~= "" then
+              item = item .. " " .. body
+            end
+            for r = i, i + height - 1 do
+              for c = col, col + span - 1 do
+                assert(not grid[r][c], "overlapping table cells")
+                grid[r][c] = item
+              end
+            end
+            col = col + span
+          end
+          rows[#rows + 1] = "*"
+          for c = 1, width do
+            rows[#rows + 1] = assert(grid[i][c], "missing table cell")
           end
         end
       end
       append_rows(tbl.head.rows)
       append_rows(tbl.bodies[1].body)
       assert(#rows > 0, "empty table")
+      if merged then
+        pandoc.log.warn("Verso does not support merged cells; duplicating cell contents")
+      end
       local header = #tbl.head.rows == 1 and "table +header" or "table"
       return make_directive(header, table.concat(rows, "\n"))
     end

@@ -1,0 +1,30 @@
+:::table +header
+*
+  * Group
+  * Group
+  * Other
+*
+  * A
+  * B
+  * B
+*
+  * D
+  * E
+  * F
+*
+  * G
+  * *H*
+  * *H*
+*
+  * I
+  * *H*
+  * *H*
+*
+  * J
+  * K
+  * L
+*
+  * J
+  * M
+  * N
+:::
