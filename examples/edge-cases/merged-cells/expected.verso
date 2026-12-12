@@ -1,0 +1,22 @@
+:::table +header
+*
+  * Header
+  * Header
+  * Header
+*
+  * A
+  * *B*
+  * *B*
+*
+  * C
+  * *B*
+  * *B*
+*
+  * D
+  * E
+  * F
+*
+  * D
+  * G
+  * G
+:::

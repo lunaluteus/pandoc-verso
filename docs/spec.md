@@ -209,7 +209,9 @@ A caption
 
 ### Tables
 
-`Table` emits `VersoManual`'s built-in `:::table` directive (adding `+header` when a header row is present), preceded by any caption blocks and wrapped in `:::div` if attributed. Column alignments and widths are ignored; spanning cells, multiple bodies, footers, or empty tables raise a conversion error.
+`Table` emits `VersoManual`'s built-in `:::table` directive (adding `+header` when a header row is present), preceded by any caption blocks and wrapped in `:::div` if attributed. Column alignments and widths are ignored. Multiple bodies, footers, and empty tables raise a conversion error.
+
+Verso lacks merged cells. For each table with row or column spans, the writer warns once and repeats each merged cell’s rendered contents in every position it covers. A merged cell containing an anchor, Blueprint statement, or bound proof raises an error to avoid duplicate declarations.
 
 **Pandoc Markdown**
 
