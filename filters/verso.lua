@@ -430,10 +430,10 @@ function M.make_writer(overrides)
       local rows = {}
       local function append_rows(source)
         for _, row in ipairs(source) do
-          assert(#row.cells == #tbl.colspecs, "non-rectangular table")
+          assert(#row.cells == #tbl.colspecs, "merged cells are not supported by Verso")
           rows[#rows + 1] = "*"
           for _, cell in ipairs(row.cells) do
-            assert(cell.row_span == 1 and cell.col_span == 1, "spanning table cell is unsupported")
+            assert(cell.row_span == 1 and cell.col_span == 1, "merged cells are not supported by Verso")
             local body = render_blocks(cell.contents, false)
             if body:find("\n", 1, true) then
               rows[#rows + 1] = "  *\n" .. indent_lines(body, "    ")
