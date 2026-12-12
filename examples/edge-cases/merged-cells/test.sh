@@ -4,7 +4,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 for writer in verso verso-blueprint; do
-  pandoc -f html -t "../../../filters/$writer.lua" input.html >"$tmp/out" 2>"$tmp/err"
+  pandoc -f latex -t "../../../filters/$writer.lua" input.tex >"$tmp/out" 2>"$tmp/err"
   diff -u expected.verso "$tmp/out"
   grep -qF 'Verso does not support merged cells' "$tmp/err"
   [ "$(wc -l < "$tmp/err")" -eq 1 ]
