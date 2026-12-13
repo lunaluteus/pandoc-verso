@@ -83,3 +83,11 @@ Unknown `of` target.
 ::: {#thm-main .theorem}
 Duplicate statement with same ID degrades to a plain div.
 :::
+
+::: {.proof of="thm-later"}
+Forward proof bound explicitly by `of` before its statement.
+:::
+
+::: {#thm-later .theorem}
+Theorem declared after its explicit `of` proof.
+:::

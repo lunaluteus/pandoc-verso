@@ -9,10 +9,12 @@ diff -u blueprint-expected.verso \
   <(pandoc --from=markdown --to=../../../filters/verso-blueprint.lua input.md 2>"$tmp/md.err")
 grep -qF "extra proof for already-proved statement 'thm-main'; keeping as div" "$tmp/md.err"
 grep -qF "extra proof for already-proved statement 'thm-attr'; keeping as div" "$tmp/md.err"
-grep -qF "proof 'of' target 'thm-missing' is not a preceding statement; keeping as div" "$tmp/md.err"
+grep -qF "proof 'of' target 'thm-missing' not found in document; keeping as div" "$tmp/md.err"
+grep -qF "proof 'of' target 'thm-later' appears later in the document; keeping as div" "$tmp/md.err"
 grep -qF "detached proof has no immediately preceding unproved statement; keeping as div" "$tmp/md.err"
 grep -qF "duplicate statement 'thm-main'; keeping as div" "$tmp/md.err"
-[ "$(wc -l < "$tmp/md.err")" -eq 5 ]
+grep -qF "Verso lacks native equivalents; degraded: nested Header (1)" "$tmp/md.err"
+[ "$(wc -l < "$tmp/md.err")" -eq 7 ]
 
 # 2. LaTeX roundtrip (\begin{proof}[Proof of Theorem~\ref{...}] + prefix-less label)
 pandoc --from=latex --to=../../../filters/verso-blueprint.lua input.tex \

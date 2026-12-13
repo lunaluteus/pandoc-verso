@@ -217,11 +217,17 @@ function M.make_writer(overrides)
       header_stack = {},   -- active Pandoc heading levels, flattened into Verso `#` depth
       anchor_kinds = {},   -- pre-scan index: id -> "section" (top-level Header) | "anchor"
       seen_anchors = {},   -- render-time dedup set: ids already claimed by `claim_anchor`
+      degradations = {},   -- count-based summary of lossy degradations emitted at doc end
       top_level = true,    -- false inside nested blocks (Verso disallows nested `#` headers)
     }
     if overrides.init then
       overrides.init(ctx)
     end
+
+    local function note_degradation(label)
+      ctx.degradations[label] = (ctx.degradations[label] or 0) + 1
+    end
+    ctx.note_degradation = note_degradation
 
     -- =========================================================================
     -- Pass 1: Document Pre-Scan
@@ -400,18 +406,23 @@ function M.make_writer(overrides)
         return wrap_span(attr, render_inlines(el.content))
       end,
       Superscript = function(el)
+        note_degradation("Superscript")
         return render_inlines(el.content)
       end,
       Subscript = function(el)
+        note_degradation("Subscript")
         return render_inlines(el.content)
       end,
       Strikeout = function(el)
+        note_degradation("Strikeout")
         return render_inlines(el.content)
       end,
       Underline = function(el)
+        note_degradation("Underline")
         return render_inlines(el.content)
       end,
       SmallCaps = function(el)
+        note_degradation("SmallCaps")
         return render_inlines(el.content)
       end,
       Image = function(el)
@@ -435,6 +446,9 @@ function M.make_writer(overrides)
         local raw_frag = el.target:match("^#(.+)$")
         if raw_frag then
           local fragment = unescape_url(raw_frag)
+          if ctx.anchor_kinds[fragment] == nil then
+            pandoc.log.warn("unresolved intra-document reference '#" .. fragment .. "'")
+          end
           if overrides.resolve_link then
             rendered = overrides.resolve_link(fragment, shown, ctx, default_link_ref)
           else
@@ -463,6 +477,9 @@ function M.make_writer(overrides)
                 parts[#parts + 1] = s
               end
             elseif b.t == "Div" or b.t == "BlockQuote" or b.t == "Figure" then
+              if (b.t == "Div" or b.t == "Figure") and is_attributed(b.attr) then
+                note_degradation("footnote " .. b.t .. " attributes")
+              end
               flatten_blocks(b.content)
             elseif b.t == "LineBlock" then
               for _, line in ipairs(b.content) do
@@ -472,6 +489,7 @@ function M.make_writer(overrides)
                 end
               end
             else
+              note_degradation("footnote " .. b.t)
               local s = render_block(b)
               if s ~= "" then
                 parts[#parts + 1] = (s:gsub("\n+", " "))
@@ -679,10 +697,15 @@ function M.make_writer(overrides)
         local attr = claim_anchor(el.attr)
         local text = render_inlines(el.content)
         if not ctx.top_level then
+          note_degradation("nested Header")
           return wrap_span(attr, wrap_delimited("*", text))
         end
         while #ctx.header_stack > 0 and ctx.header_stack[#ctx.header_stack] >= el.level do
           table.remove(ctx.header_stack)
+        end
+        local expected_level = #ctx.header_stack == 0 and 1 or (ctx.header_stack[#ctx.header_stack] + 1)
+        if el.level > expected_level then
+          note_degradation("skipped Header level")
         end
         ctx.header_stack[#ctx.header_stack + 1] = el.level
         local out = string.rep("#", #ctx.header_stack) .. " " .. text
@@ -699,6 +722,7 @@ function M.make_writer(overrides)
         return out
       end,
       HorizontalRule = function()
+        note_degradation("HorizontalRule")
         return ""
       end,
       Div = function(el)
@@ -755,6 +779,20 @@ function M.make_writer(overrides)
     ctx.render_inline = render_inline
 
     local body = render_blocks(doc.blocks, true)
+
+    -- Emit at most one deterministic count-based summary warning for lossy degradations.
+    local degraded_keys = {}
+    for k in pairs(ctx.degradations) do
+      degraded_keys[#degraded_keys + 1] = k
+    end
+    if #degraded_keys > 0 then
+      table.sort(degraded_keys)
+      local items = {}
+      for _, k in ipairs(degraded_keys) do
+        items[#items + 1] = k .. " (" .. tostring(ctx.degradations[k]) .. ")"
+      end
+      pandoc.log.warn("Verso lacks native equivalents; degraded: " .. table.concat(items, ", "))
+    end
 
     if #ctx.notes > 0 then
       local defs = {}
