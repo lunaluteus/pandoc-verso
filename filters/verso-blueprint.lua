@@ -9,6 +9,7 @@ local script_dir = debug.getinfo(1, "S").source:match("^@(.*/)") or "./"
 local verso = dofile(script_dir .. "verso.lua")
 local h = verso.helpers
 
+-- Statement label prefixes (`thm-foo`, `lem:bar`) -> VersoBlueprint directive names.
 local STATEMENTS = {
   def = "definition",
   prp = "proposition",
@@ -17,6 +18,8 @@ local STATEMENTS = {
   cor = "corollary",
 }
 
+-- Statement Div classes checked when no recognized prefix is present
+-- (more specific subclasses listed before `theorem`).
 local STATEMENT_CLASSES = {
   { "definition", "definition" },
   { "proposition", "proposition" },
@@ -29,6 +32,7 @@ local function label_prefix(label)
   return label:match("^([a-z]+)[:-].+")
 end
 
+-- Determine whether a Div is a Blueprint statement (by label prefix or class).
 local function statement_kind(block)
   local by_prefix = STATEMENTS[label_prefix(block.identifier)]
   if by_prefix then
@@ -42,6 +46,8 @@ local function statement_kind(block)
   return nil
 end
 
+-- Quarto/LaTeX remark and solution blocks carry `.proof` alongside `.remark`/`.solution`;
+-- exclude them so only genuine proofs bind to a Blueprint statement.
 local function is_proof(block)
   return block.t == "Div"
     and block.classes:includes("proof")
@@ -49,54 +55,56 @@ local function is_proof(block)
     and not block.classes:includes("solution")
 end
 
-local function first_statement_link(inlines, statements)
-  for _, el in ipairs(inlines) do
-    if el.t == "Link" then
-      local raw_frag = el.target:match("^#(.+)$")
-      if raw_frag then
-        local frag = h.unescape_url(raw_frag)
-        if statements[frag] ~= nil then
-          return frag
-        end
-      end
-    elseif el.t == "Emph" or el.t == "Strong" or el.t == "Span"
-        or el.t == "Quoted" or el.t == "SmallCaps" or el.t == "Underline"
-        or el.t == "Strikeout" or el.t == "Superscript" or el.t == "Subscript"
-        or el.t == "Cite" then
-      local found = first_statement_link(el.content, statements)
-      if found then
-        return found
-      end
-    end
-  end
-  return nil
-end
-
-local function proof_title_target(div, statements)
+-- Extract the target statement ID from a delayed proof's title element
+-- (leading `Header`, or leading `Emph`/`Strong`/`Span.proof-title` in the first paragraph),
+-- returning the first `#fragment` link pointing to an already-seen statement.
+local function proof_title_target(div, seen_statements)
   local first_block = div.content[1]
   if not first_block then
     return nil
   end
+  local title_inlines
   if first_block.t == "Header" then
-    return first_statement_link(first_block.content, statements)
-  end
-  if first_block.t == "Para" or first_block.t == "Plain" then
+    title_inlines = first_block.content
+  elseif first_block.t == "Para" or first_block.t == "Plain" then
     local first_inline = first_block.content[1]
     if first_inline and (first_inline.t == "Emph" or first_inline.t == "Strong"
         or (first_inline.t == "Span" and first_inline.classes:includes("proof-title"))) then
-      return first_statement_link(first_inline.content, statements)
+      title_inlines = first_inline.content
     end
   end
-  return nil
+  if not title_inlines then
+    return nil
+  end
+  local target = nil
+  pandoc.Inlines(title_inlines):walk({
+    traverse = "topdown",
+    Link = function(el)
+      if target then
+        return nil, false
+      end
+      local raw_frag = el.target:match("^#(.+)$")
+      if raw_frag then
+        local frag = h.unescape_url(raw_frag)
+        if seen_statements[frag] then
+          target = frag
+          return nil, false
+        end
+      end
+    end,
+  })
+  return target
 end
 
+-- Emit a `:::proof "<target>"` directive bound to `target`, or fall back to a plain
+-- `:::div` with a warning if `target` already has a bound proof.
 local function bind_proof(el, target, ctx, super)
-  if ctx.statements[target] then
+  if ctx.proved_statements[target] then
     pandoc.log.warn("extra proof for already-proved statement '" .. target .. "'; keeping as div")
     return super(el)
   end
   assert(not ctx.repeating_cell, "cannot duplicate a Blueprint proof in a merged table cell")
-  ctx.statements[target] = true
+  ctx.proved_statements[target] = true
   return h.make_directive(
     "proof " .. h.quote_lean_string(target),
     ctx.render_blocks(el.content, false)
@@ -113,12 +121,28 @@ function M.make_writer(overrides)
   return verso.make_writer({
     init = function(ctx)
       ctx.last_statement = nil
-      ctx.statements = {} -- id -> false (unproved) | true (proved)
+      ctx.statements = {} -- id -> statement kind (collected during pre-scan)
+      ctx.seen_statements = {} -- id -> true (emitted so far during rendering)
+      ctx.proved_statements = {} -- id -> true (already bound to a proof)
       if overrides.init then
         overrides.init(ctx)
       end
     end,
 
+    -- Pre-scan hook: record every declared statement ID in document order (first wins).
+    prescan_block = function(el, ctx)
+      if el.t == "Div" and el.identifier ~= "" then
+        local kind = statement_kind(el)
+        if kind and ctx.statements[el.identifier] == nil then
+          ctx.statements[el.identifier] = kind
+        end
+      end
+      if overrides.prescan_block then
+        overrides.prescan_block(el, ctx)
+      end
+    end,
+
+    -- Non-empty non-statement blocks break adjacency for immediate unlabelled proofs.
     after_block = function(b, s, ctx)
       if s ~= "" and not (b.t == "Div" and statement_kind(b)) then
         ctx.last_statement = nil
@@ -139,11 +163,15 @@ function M.make_writer(overrides)
       }, "\n")
     end,
 
+    -- Emit `{bpref}` for any statement declared in the document (forward or backward,
+    -- prefixed or unprefixed), or as a prefix fallback for unresolved/external fragments.
+    -- Non-statement anchors declared in the document delegate to Layer 1 (`super`).
     resolve_link = function(fragment, shown, ctx, super)
       if user_resolve_link then
         return user_resolve_link(fragment, shown, ctx, super)
       end
-      if ctx.statements[fragment] ~= nil or STATEMENTS[label_prefix(fragment)] then
+      if ctx.statements[fragment] ~= nil
+          or (ctx.anchor_kinds[fragment] == nil and STATEMENTS[label_prefix(fragment)]) then
         return h.make_role("bpref " .. h.quote_lean_string(fragment), shown)
       end
       return super(fragment, shown)
@@ -157,13 +185,13 @@ function M.make_writer(overrides)
         local kind = statement_kind(el)
         if kind then
           assert(el.identifier ~= "", "unlabeled " .. kind .. " environment")
-          if ctx.statements[el.identifier] ~= nil then
+          if ctx.seen_statements[el.identifier] then
             pandoc.log.warn("duplicate statement '" .. el.identifier .. "'; keeping as div")
             ctx.last_statement = nil
             return super(pandoc.Div(el.content, pandoc.Attr("", el.classes, el.attributes)))
           end
           ctx.claim_anchor(el.attr)
-          ctx.statements[el.identifier] = false
+          ctx.seen_statements[el.identifier] = true
           local body_blocks = {}
           local nested_proofs = {}
           for _, child in ipairs(el.content) do
@@ -186,18 +214,22 @@ function M.make_writer(overrides)
           return table.concat(parts, "\n\n")
         end
 
+        -- Non-nested proof binding priority:
+        --   1. Explicit `of="<id>"` attribute (optional leading `#` stripped)
+        --   2. First `#fragment` link to a seen statement inside the proof's title
+        --   3. Immediately preceding unproved statement (`ctx.last_statement`)
         if is_proof(el) then
           local target
           local explicit_of = el.attributes["of"]
           if explicit_of and explicit_of ~= "" then
             target = explicit_of:gsub("^#", "")
-            if ctx.statements[target] == nil then
+            if not ctx.seen_statements[target] then
               pandoc.log.warn("proof 'of' target '" .. target .. "' is not a preceding statement; keeping as div")
               ctx.last_statement = nil
               return super(el)
             end
           else
-            target = proof_title_target(el, ctx.statements) or ctx.last_statement
+            target = proof_title_target(el, ctx.seen_statements) or ctx.last_statement
           end
           ctx.last_statement = nil
           if target then

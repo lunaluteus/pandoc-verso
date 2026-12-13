@@ -270,8 +270,10 @@ _em_ *bold* ``a`b`` `<b>raw</b>` $`x + y` $$`z^2`
 
 Only `#fragment` destinations are treated as intra-document cross-references. All other destinations emit ordinary `[text](url)` links verbatim (falling back to escaped `url` if `text` is empty). Non-empty `title` is preserved as `(title := "...")`, and attributed links wrap in `{span}`.
 
-- `#sec-*` or `#sec:*` → `{ref "<id>"}[text]` (resolving against `VersoManual`'s section tags)
-- Any other `#<id>` → `{ref "<id>" (domain := pandocAnchor)}[text]`
+A document-wide pre-scan classifies every declared anchor before rendering, so forward and unprefixed references resolve to the exact target domain:
+
+- Declared top-level `Header` (or unresolved `#sec-*` / `#sec:*`) → `{ref "<id>"}[text]` (resolving against `VersoManual`'s section tags)
+- Any other declared anchor (including nested `Header`s) or unresolved `#<id>` → `{ref "<id>" (domain := pandocAnchor)}[text]`
 - Anything else → `[text](url)`
 
 **Pandoc Markdown**
@@ -324,7 +326,7 @@ Upstream Pandoc extensions—such as [Quarto](https://quarto.org/), [pandoc-cros
   2. First internal `#fragment` link to a preceding statement inside the proof's title element (a leading `Header`, or a leading `Span.proof-title`, `Emph`, or `Strong` of the first paragraph — covering Quarto's `## Proof of @thm-...`, LaTeX's `\begin{proof}[Proof of Theorem~\ref{...}]`, and Markdown proof headings);
   3. Immediately preceding unproved statement.
   Detached proofs with no resolvable target, unknown `of` targets, or extra proofs targeting an already-proved statement emit a `pandoc.log.warn` diagnostic and fall back to `:::div +proof`.
-- **Theorem cross-references**: Intra-document `#fragment` links matching a preceding statement ID or a statement prefix (`def`/`prp`/`lem`/`thm`/`cor` + `-`/`:`) emit `{bpref "<id>"}[text]`.
+- **Theorem cross-references**: Intra-document `#fragment` links matching any declared statement ID in the document (forward or backward, prefixed or unprefixed)—or an unresolved `#fragment` with a statement prefix (`def`/`prp`/`lem`/`thm`/`cor` + `-`/`:`)—emit `{bpref "<id>"}[text]`.
 
 **Pandoc Markdown (post-extension AST)**
 

@@ -1,0 +1,25 @@
+See {ref "main_result" (domain := pandocAnchor)}[Main Result], {ref "intro"}[Introduction], {ref "sec-nested" (domain := pandocAnchor)}[Nested Section], {ref "thm-overview"}[Theorem Overview], and {ref "sec-external"}[External Section] plus {ref "lem-external" (domain := pandocAnchor)}[External Lemma].
+
+# Introduction
+%%%
+tag := "intro"
+%%%
+
+Back-reference to {ref "main_result" (domain := pandocAnchor)}[Main Result].
+
+:::div "box" +note
+{span "sec-nested"}[*Nested Section*]
+
+Body.
+:::
+
+# Theorem Overview
+%%%
+tag := "thm-overview"
+%%%
+
+Not a blueprint statement, just a top-level heading.
+
+:::div "main_result" +theorem
+Prefix-less theorem declared after its first reference.
+:::
