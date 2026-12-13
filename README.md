@@ -15,6 +15,9 @@ pandoc --from=json --to=filters/verso-blueprint.lua notes.json
 
 # Add Lean imports, opens, and `#doc (Manual) "<title>" =>` for a complete `.lean` file
 pandoc --from=json --to=filters/verso-blueprint.lua --standalone notes.json
+
+# Prefix all declared IDs and intra-document refs to avoid collisions across multiple documents
+pandoc --from=json --to=filters/verso-blueprint.lua --standalone --id-prefix=paper1: notes.json
 ```
 
 By default, the writer emits only the Verso document body so you can embed it into an existing `.lean` file. Passing `--standalone` (`-s`) prepends the Lean module header to produce a complete, compilable `.lean` file (to render that file into HTML, see [Using in a Lean project](#using-in-a-lean-project)).

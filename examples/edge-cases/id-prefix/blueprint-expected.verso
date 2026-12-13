@@ -1,0 +1,26 @@
+See {ref "paper1:intro"}[Intro], {ref "paper1:fig-1" (domain := pandocAnchor)}[Figure 1], {bpref "paper1:main"}[Main Theorem], {ref "paper1:bibliography"}[Bib], {ref "sec-other"}[Other Sec], and {bpref "lem-other"}[Other Lem].
+
+# Introduction
+%%%
+tag := "paper1:intro"
+%%%
+
+:::div "paper1:fig-1" +figure
+A figure.
+:::
+
+:::theorem "paper1:main"
+Main statement.
+:::
+
+:::proof "paper1:main"
+Proof using {ref "paper1:intro"}[Intro] and {ref "paper1:fig-1" (domain := pandocAnchor)}[Figure 1].
+:::
+
+# Bibliography
+%%%
+tag := "paper1:bibliography"
+number := false
+%%%
+
+References here.

@@ -14,12 +14,12 @@ Cross-document assembly and multi-file link rewriting are intentionally out of s
 4. **Transparent content**: Preserve authored/upstream text, numbering, and title spans verbatim.
 5. **Strict intra-document references**: Every `#fragment` link emits a Verso reference so missing anchors fail the Verso build loudly.
 
-## Output modes
+## Writer options
 
-Following Pandoc's standard [fragment vs standalone](https://pandoc.org/MANUAL.html#option--standalone) convention:
+Both writers honor the following standard Pandoc writer options:
 
-- **Default (fragment mode)**: Emits pure Verso markup (document body and footnotes), with no Lean `import`, `open`, or `#doc` header.
-- **`-s` / `--standalone`**: Wraps the output in a minimal compilable Lean file header (`import`, `open`, and `#doc (Manual) "<title>" =>`, with `<title>` taken from `Meta.title` or the input filename stem).
+- **[`-s` / `--standalone`](https://pandoc.org/MANUAL.html#option--standalone)** (`opts.template`): By default (fragment mode), emit pure Verso markup (document body and footnotes) with no Lean `import`, `open`, or `#doc` header. With `--standalone`, wrap the output in a minimal compilable Lean file header (`import`, `open`, and `#doc (Manual) "<title>" =>`, with `<title>` taken from `Meta.title` or the input filename stem).
+- **[`--id-prefix=<prefix>`](https://pandoc.org/MANUAL.html#option--id-prefix)** (`opts.identifier_prefix`): When non-empty, prepend `<prefix>` verbatim to every ID declared in the document (`Header` tags, `:::div`, `{span}`, and Blueprint statement/proof labels) and to matching intra-document `#fragment` references (`{ref}`, `{bpref}`), avoiding collisions when multiple documents are `{include}`d into one Verso manual. Unresolved/external `#fragment` references stay unprefixed.
 
 ---
 

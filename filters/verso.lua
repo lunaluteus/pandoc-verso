@@ -189,9 +189,12 @@ function M.make_writer(overrides)
       or (input_file and pandoc.path.split_extension(pandoc.path.filename(input_file)))
       or "Document"
 
+    local id_prefix = (opts and opts.identifier_prefix) or ""
+
     local ctx = {
       title = title,
       opts = opts,
+      id_prefix = id_prefix, -- optional prefix from Pandoc's `--id-prefix`
       notes = {},          -- footnote bodies accumulated during rendering, emitted at doc end
       header_stack = {},   -- active Pandoc heading levels, flattened into Verso `#` depth
       anchor_kinds = {},   -- pre-scan index: id -> "section" (top-level Header) | "anchor"
@@ -254,16 +257,26 @@ function M.make_writer(overrides)
 
     local render_blocks, render_block, render_inlines, render_inline
 
+    -- Apply `ctx.id_prefix` (`--id-prefix`) verbatim to a declared ID.
+    local function prefix_id(id)
+      if ctx.id_prefix == "" or id == "" then
+        return id
+      end
+      return ctx.id_prefix .. id
+    end
+    ctx.prefix_id = prefix_id
+
     -- Resolve an intra-document `#fragment` link:
-    --   1. Declared anchors use their exact pre-scanned domain (`section` vs `pandocAnchor`).
-    --   2. Unresolved/external fragments fall back to the `sec-`/`sec:` prefix heuristic.
+    --   1. Declared anchors use their exact pre-scanned domain (`section` vs `pandocAnchor`),
+    --      applying `id_prefix` to match their emitted declarations.
+    --   2. Unresolved/external fragments stay unprefixed and fall back to the `sec-`/`sec:` heuristic.
     local function default_link_ref(fragment, shown)
       local kind = ctx.anchor_kinds[fragment]
       if kind == "section" then
-        return make_role("ref " .. quote_lean_string(fragment), shown)
+        return make_role("ref " .. quote_lean_string(prefix_id(fragment)), shown)
       end
       if kind == "anchor" then
-        return make_role("ref " .. quote_lean_string(fragment) .. " (domain := pandocAnchor)", shown)
+        return make_role("ref " .. quote_lean_string(prefix_id(fragment)) .. " (domain := pandocAnchor)", shown)
       end
       local prefix = fragment:match("^([a-z]+)[:-].+")
       if prefix == "sec" then
@@ -284,7 +297,11 @@ function M.make_writer(overrides)
         return pandoc.Attr("", attr.classes, attr.attributes)
       end
       ctx.seen_anchors[attr.identifier] = true
-      return attr
+      local prefixed = prefix_id(attr.identifier)
+      if prefixed == attr.identifier then
+        return attr
+      end
+      return pandoc.Attr(prefixed, attr.classes, attr.attributes)
     end
     ctx.claim_anchor = claim_anchor
 
