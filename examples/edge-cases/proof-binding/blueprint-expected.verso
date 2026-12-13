@@ -83,3 +83,11 @@ _Proof._ Detached proof citing {bpref "lem-body"}[unproved lemma] only in its bo
 :::div +theorem
 Duplicate statement with same ID degrades to a plain div.
 :::
+
+:::div +proof (of := "thm-later")
+Forward proof bound explicitly by `of` before its statement.
+:::
+
+:::theorem "thm-later"
+Theorem declared after its explicit `of` proof.
+:::

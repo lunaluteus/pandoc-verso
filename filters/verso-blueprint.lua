@@ -193,7 +193,12 @@ function M.make_writer(overrides)
             ctx.last_statement = nil
             return super(pandoc.Div(el.content, pandoc.Attr("", el.classes, el.attributes)))
           end
-          ctx.claim_anchor(el.attr)
+          assert(not ctx.repeating_cell, "cannot duplicate an anchor in a merged table cell")
+          if ctx.seen_anchors[el.identifier] then
+            pandoc.log.warn("statement '" .. el.identifier .. "' shares id with an earlier anchor")
+          else
+            ctx.seen_anchors[el.identifier] = true
+          end
           ctx.seen_statements[el.identifier] = true
           local body_blocks = {}
           local nested_proofs = {}
@@ -217,9 +222,9 @@ function M.make_writer(overrides)
           return table.concat(parts, "\n\n")
         end
 
-        -- Non-nested proof binding priority:
+        -- Non-nested proof binding priority (VersoBlueprint requires statements to precede proofs):
         --   1. Explicit `of="<id>"` attribute (optional leading `#` stripped)
-        --   2. First `#fragment` link to a seen statement inside the proof's title
+        --   2. First `#fragment` link to a preceding statement inside the proof's title
         --   3. Immediately preceding unproved statement (`ctx.last_statement`)
         if is_proof(el) then
           local target
@@ -227,7 +232,11 @@ function M.make_writer(overrides)
           if explicit_of and explicit_of ~= "" then
             target = explicit_of:gsub("^#", "")
             if not ctx.seen_statements[target] then
-              pandoc.log.warn("proof 'of' target '" .. target .. "' is not a preceding statement; keeping as div")
+              if ctx.statements[target] ~= nil then
+                pandoc.log.warn("proof 'of' target '" .. target .. "' appears later in the document; keeping as div")
+              else
+                pandoc.log.warn("proof 'of' target '" .. target .. "' not found in document; keeping as div")
+              end
               ctx.last_statement = nil
               return super(el)
             end
