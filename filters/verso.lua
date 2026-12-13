@@ -14,6 +14,10 @@
 
 local M = {}
 
+-- =============================================================================
+-- Formatting, Escaping & Attribute Helpers
+-- =============================================================================
+
 local function unescape_url(s)
   return (s:gsub("%%(%x%x)", function(h)
     return string.char(tonumber(h, 16))
@@ -45,6 +49,7 @@ local function is_attributed(attr)
   return false
 end
 
+-- Emit Verso container arguments: positional `"id"`, `+class` flags, and sorted `(k := "v")`.
 local function format_attrs(attr)
   local args = {}
   if attr.identifier ~= "" then
@@ -65,6 +70,7 @@ local function format_attrs(attr)
   return #args > 0 and (" " .. table.concat(args, " ")) or ""
 end
 
+-- Wrap `body` in a `:::header ... :::` directive, lengthening the fence past any inner colons.
 local function make_directive(header, body)
   local fence_len = 3
   if body ~= "" then
@@ -166,6 +172,7 @@ M.helpers = {
 --- Build a Pandoc Writer function.
 -- `overrides` may supply:
 --   - `init(ctx)`: initialize layer-specific fields on `ctx`
+--   - `prescan_block(block, ctx)`: collect document-wide metadata before rendering
 --   - `standalone_header(ctx)`: customize the `--standalone` Lean file header
 --   - `Block`: table of `[tag] = function(block, ctx, super)`
 --   - `Inline`: table of `[tag] = function(inline, ctx, super)`
@@ -185,18 +192,79 @@ function M.make_writer(overrides)
     local ctx = {
       title = title,
       opts = opts,
-      notes = {},
-      header_stack = {},
-      seen_anchors = {},
-      top_level = true,
+      notes = {},          -- footnote bodies accumulated during rendering, emitted at doc end
+      header_stack = {},   -- active Pandoc heading levels, flattened into Verso `#` depth
+      anchor_kinds = {},   -- pre-scan index: id -> "section" (top-level Header) | "anchor"
+      seen_anchors = {},   -- render-time dedup set: ids already claimed by `claim_anchor`
+      top_level = true,    -- false inside nested blocks (Verso disallows nested `#` headers)
     }
     if overrides.init then
       overrides.init(ctx)
     end
 
+    -- =========================================================================
+    -- Pass 1: Document Pre-Scan
+    -- =========================================================================
+    -- Classify every declared anchor in document order before rendering so
+    -- forward and unprefixed `#fragment` links target the exact Verso domain.
+    -- First occurrence wins, matching `claim_anchor` during rendering.
+
+    local function record_anchor_kind(id, kind)
+      if id and id ~= "" and ctx.anchor_kinds[id] == nil then
+        ctx.anchor_kinds[id] = kind
+      end
+    end
+
+    local function visit_block(el, is_top)
+      if overrides.prescan_block then
+        overrides.prescan_block(el, ctx)
+      end
+      record_anchor_kind(el.identifier, (el.t == "Header" and is_top) and "section" or "anchor")
+    end
+
+    -- Top-down walker for all nested subtrees (where every `Header` is non-top-level
+    -- and degrades to a `{span}` in `pandocAnchor` rather than a `sectionDomain` tag).
+    local nested_walker = {
+      traverse = "topdown",
+      Header = function(el) visit_block(el, false) end,
+      Div = function(el) visit_block(el, false) end,
+      CodeBlock = function(el) visit_block(el, false) end,
+      Figure = function(el) visit_block(el, false) end,
+      Table = function(el) visit_block(el, false) end,
+      Span = function(el) record_anchor_kind(el.identifier, "anchor") end,
+      Link = function(el) record_anchor_kind(el.identifier, "anchor") end,
+      Code = function(el) record_anchor_kind(el.identifier, "anchor") end,
+      Image = function(el) record_anchor_kind(el.identifier, "anchor") end,
+    }
+
+    -- Only direct children of `doc.blocks` can emit top-level Verso `#` headings;
+    -- wrap non-headers in `pandoc.Blocks({ el })` so `walk` visits `el` itself too.
+    for _, el in ipairs(doc.blocks) do
+      if el.t == "Header" then
+        visit_block(el, true)
+        pandoc.Inlines(el.content):walk(nested_walker)
+      else
+        pandoc.Blocks({ el }):walk(nested_walker)
+      end
+    end
+
+    -- =========================================================================
+    -- Pass 2: Rendering
+    -- =========================================================================
+
     local render_blocks, render_block, render_inlines, render_inline
 
+    -- Resolve an intra-document `#fragment` link:
+    --   1. Declared anchors use their exact pre-scanned domain (`section` vs `pandocAnchor`).
+    --   2. Unresolved/external fragments fall back to the `sec-`/`sec:` prefix heuristic.
     local function default_link_ref(fragment, shown)
+      local kind = ctx.anchor_kinds[fragment]
+      if kind == "section" then
+        return make_role("ref " .. quote_lean_string(fragment), shown)
+      end
+      if kind == "anchor" then
+        return make_role("ref " .. quote_lean_string(fragment) .. " (domain := pandocAnchor)", shown)
+      end
       local prefix = fragment:match("^([a-z]+)[:-].+")
       if prefix == "sec" then
         return make_role("ref " .. quote_lean_string(fragment), shown)
@@ -204,6 +272,8 @@ function M.make_writer(overrides)
       return make_role("ref " .. quote_lean_string(fragment) .. " (domain := pandocAnchor)", shown)
     end
 
+    -- Claim an element's ID during rendering; drop duplicates (with a warning) so
+    -- Verso never sees two declarations with the same anchor ID in one document.
     local function claim_anchor(attr)
       if attr.identifier == "" then
         return attr
