@@ -106,7 +106,7 @@ local function bind_proof(el, target, ctx, super)
   assert(not ctx.repeating_cell, "cannot duplicate a Blueprint proof in a merged table cell")
   ctx.proved_statements[target] = true
   return h.make_directive(
-    "proof " .. h.quote_lean_string(target),
+    "proof " .. h.quote_lean_string(ctx.prefix_id(target)),
     ctx.render_blocks(el.content, false)
   )
 end
@@ -164,14 +164,17 @@ function M.make_writer(overrides)
     end,
 
     -- Emit `{bpref}` for any statement declared in the document (forward or backward,
-    -- prefixed or unprefixed), or as a prefix fallback for unresolved/external fragments.
+    -- prefixed or unprefixed; applying `id_prefix` to match the emitted declaration),
+    -- or as an unprefixed prefix fallback for unresolved/external fragments.
     -- Non-statement anchors declared in the document delegate to Layer 1 (`super`).
     resolve_link = function(fragment, shown, ctx, super)
       if user_resolve_link then
         return user_resolve_link(fragment, shown, ctx, super)
       end
-      if ctx.statements[fragment] ~= nil
-          or (ctx.anchor_kinds[fragment] == nil and STATEMENTS[label_prefix(fragment)]) then
+      if ctx.statements[fragment] ~= nil then
+        return h.make_role("bpref " .. h.quote_lean_string(ctx.prefix_id(fragment)), shown)
+      end
+      if ctx.anchor_kinds[fragment] == nil and STATEMENTS[label_prefix(fragment)] then
         return h.make_role("bpref " .. h.quote_lean_string(fragment), shown)
       end
       return super(fragment, shown)
@@ -203,7 +206,7 @@ function M.make_writer(overrides)
           end
           local parts = {
             h.make_directive(
-              kind .. " " .. h.quote_lean_string(el.identifier),
+              kind .. " " .. h.quote_lean_string(ctx.prefix_id(el.identifier)),
               ctx.render_blocks(body_blocks, false)
             ),
           }
