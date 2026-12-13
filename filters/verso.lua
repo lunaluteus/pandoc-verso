@@ -141,6 +141,24 @@ local function escape_url(url)
   end))
 end
 
+-- Strip LaTeX `\label{...}` macros from a Pandoc `Math` string and return
+-- `(cleaned_text, labels)`. Pandoc's LaTeX reader leaves `\label` inside
+-- `Math.text`, where Verso's KaTeX renderer rejects it and `#fragment` refs
+-- cannot find an anchor.
+local function extract_math_labels(text)
+  local labels = {}
+  local cleaned = text:gsub("(\n?)[ \t]*\\label%s*{([^{}]+)}([ \t]*\n?)", function(pre, label, post)
+    labels[#labels + 1] = label
+    -- Collapse the extra newline if `\label{...}` occupied its own line, avoiding a blank
+    -- line inside Verso math spans (which would split a paragraph).
+    if pre == "\n" and post:sub(-1) == "\n" then
+      return "\n"
+    end
+    return pre .. post
+  end)
+  return cleaned, labels
+end
+
 local function indent_lines(text, prefix)
   local lines = {}
   for line in (text .. "\n"):gmatch("(.-)\n") do
@@ -238,6 +256,12 @@ function M.make_writer(overrides)
       Link = function(el) record_anchor_kind(el.identifier, "anchor") end,
       Code = function(el) record_anchor_kind(el.identifier, "anchor") end,
       Image = function(el) record_anchor_kind(el.identifier, "anchor") end,
+      Math = function(el)
+        local _, labels = extract_math_labels(el.text)
+        for _, label in ipairs(labels) do
+          record_anchor_kind(label, "anchor")
+        end
+      end,
     }
 
     -- Only direct children of `doc.blocks` can emit top-level Verso `#` headings;
@@ -354,7 +378,12 @@ function M.make_writer(overrides)
       end,
       Math = function(el)
         local prefix = el.mathtype == "DisplayMath" and "$$" or "$"
-        return prefix .. fence_backticks(el.text)
+        local text, labels = extract_math_labels(el.text)
+        local rendered = prefix .. fence_backticks(text)
+        for _, label in ipairs(labels) do
+          rendered = wrap_span(claim_anchor(pandoc.Attr(label)), rendered)
+        end
+        return rendered
       end,
       Quoted = function(el)
         local inner = render_inlines(el.content)

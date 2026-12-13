@@ -244,7 +244,7 @@ Table caption
 
 - `Emph` / `Strong` → `_..._` / `*...*` (hoisting leading/trailing whitespace outside delimiters; empty spans are omitted).
 - `Code` / `RawInline` → backtick-fenced inline code (attributed `Code` wraps in `{span}`).
-- `Math` → `` $`...` `` (`InlineMath`) / `` $$`...` `` (`DisplayMath`), matching Verso's math syntax.
+- `Math` → `` $`...` `` (`InlineMath`) / `` $$`...` `` (`DisplayMath`), matching Verso's math syntax. Any LaTeX `\label{<id>}` commands left inside `Math` text by Pandoc's LaTeX reader are stripped and wrapped in `{span "<id>"}` anchors so KaTeX renders cleanly and `#<id>` equation references resolve in `pandocAnchor`.
 - Adjacent backtick-delimited spans (e.g. `Code` + `Code` or `Math` + `Code`) are separated by a space so Verso's lexer does not merge touching backticks.
 - `Quoted` → `‘...’` / `“...”`.
 - `Cite` → unwraps and converts its rendered inline content.

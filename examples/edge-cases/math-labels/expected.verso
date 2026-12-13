@@ -1,0 +1,16 @@
+Forward reference to {span (reference := "eq:one") («reference-type» := "eqref")}[{ref "eq:one" (domain := pandocAnchor)}[\[eq:one\]]] and {span (reference := "eq:b") («reference-type» := "eqref")}[{ref "eq:b" (domain := pandocAnchor)}[\[eq:b\]]].
+
+{span "eq:one"}[$$`\begin{equation}
+x = 1
+\end{equation}`]
+
+{span "eq:b"}[{span "eq:a"}[$$`\begin{align}
+a &= 1 \\
+b &= 2
+\end{align}`]]
+
+$$`\begin{equation}
+y = 2
+\end{equation}`
+
+Backward reference to {span (reference := "eq:one") («reference-type» := "ref")}[{ref "eq:one" (domain := pandocAnchor)}[\[eq:one\]]] and {span (reference := "eq:a") («reference-type» := "ref")}[{ref "eq:a" (domain := pandocAnchor)}[\[eq:a\]]].

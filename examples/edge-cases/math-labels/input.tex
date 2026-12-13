@@ -1,0 +1,20 @@
+\documentclass{article}
+\usepackage{amsmath}
+\begin{document}
+Forward reference to \eqref{eq:one} and \eqref{eq:b}.
+
+\begin{equation}\label{eq:one}
+x = 1
+\end{equation}
+
+\begin{align}
+a &= 1 \label{eq:a} \\
+b &= 2 \label{eq:b}
+\end{align}
+
+\begin{equation}\label{eq:one}
+y = 2
+\end{equation}
+
+Backward reference to \ref{eq:one} and \ref{eq:a}.
+\end{document}
