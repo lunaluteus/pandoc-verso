@@ -7,7 +7,7 @@ weak.verso.blueprint.project = "PandocVerso"
 [[require]]
 name = "VersoBlueprint"
 git = "https://github.com/leanprover/verso-blueprint.git"
-rev = "8ea1184f422905dc2a52242dd238759bca7da505"
+rev = "bd9389c47ecdecf27d0daac4124e57e328df17f7"
 
 [[lean_lib]]
 name = "PandocVerso"

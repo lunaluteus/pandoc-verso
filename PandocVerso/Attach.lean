@@ -3,6 +3,7 @@ import VersoBlueprint.DependencyAnalysis
 import VersoBlueprint.Environment
 import VersoBlueprint.ExternalRefSnapshot
 import VersoBlueprint.LabelNameParsing
+import VersoBlueprint.Validation.Lean
 
 /-!
 # External Blueprint Attachment Command
@@ -91,18 +92,27 @@ def elabBlueprintAttach : CommandElab := fun stx => do
       let some position := stx.getPos?
         | throwError "'blueprint_attach' requires a stable source position"
       let source ← Informal.Data.SourceLocation.ofSyntax? stx
-      let project ← Informal.Environment.sourceProject
       let moduleName ← getMainModule
 
-      let manualUses : Array Informal.SourceData.UseDeclaration :=
-        cfg.uses.map (fun ref => { node := label, role := `statement, reference := ref }) ++
-        cfg.proofUses.map (fun ref => { node := label, role := `proof, reference := ref })
-
       if cfg.decls.isEmpty then
+        let project ← Informal.Environment.sourceProject
+        let base : Informal.Realizations.RealizationBase := ⟨label, project, `verso⟩
+        let stmtKey := base.keyFor `statement
+        let proofKey := base.keyFor `proof
+        let manualUses :=
+          (Informal.SourceData.usesFor stmtKey .statement cfg.uses ++
+            Informal.SourceData.usesFor proofKey .complete cfg.proofUses).filter
+            (Informal.SourceData.allowsDependency base #[] ·.target)
+        let planning : Array (Informal.Realizations.RealizationKey × Informal.Realizations.Context) :=
+          (if manualUses.any (·.source == stmtKey) then #[(stmtKey, .prose project)] else #[]) ++
+          (if manualUses.any (·.source == proofKey) then #[(proofKey, .prose project)] else #[])
         let _ ← Informal.Environment.contribute label {
+          planning
           uses := manualUses
         }
       else
+        let autoDepsEnabled := Informal.DependencyAnalysis.enabled opts cfg.autoDeps
+        let expandHelpers := Informal.DependencyAnalysis.verso.blueprint.autoDeps.expandUntagged.get opts
         for ((decl, declRef), slot) in cfg.decls.zipIdx do
           let some info := env.find? decl
             | throwErrorAt declRef "unknown declaration '{decl}'"
@@ -112,21 +122,32 @@ def elabBlueprintAttach : CommandElab := fun stx => do
             throwErrorAt declRef
               "invalid 'blueprint_attach' target '{decl}': expected a definition-like declaration or theorem, got {Informal.Data.ConstantInfo.blueprintKindText info}"
 
-          let inferred ←
-            if Informal.DependencyAnalysis.enabled opts cfg.autoDeps then
-              Informal.DependencyAnalysis.inferDeclUses label #[decl]
-            else
-              pure #[]
+          let (base, context) ← Informal.Environment.nativeOwner label decl
+          let roles ← Informal.Validation.NativeLean.declarationRoles info
+          let bodyRole := Informal.Validation.NativeLean.roleForAxis roles `proof
+          let proofRole := if bodyRole == .statement then `proof else bodyRole.toName
 
           let uses :=
             if slot == 0 then
-              manualUses.foldl (init := inferred) fun acc u =>
-                if acc.any (fun e => e.role == u.role && e.reference.label == u.reference.label) then
-                  acc
-                else
-                  acc.push u
+              (Informal.SourceData.usesFor (base.keyFor `statement) .statement cfg.uses ++
+                Informal.SourceData.usesFor (base.keyFor proofRole) .complete cfg.proofUses).filter
+                (Informal.SourceData.allowsDependency base #[] ·.target)
             else
-              inferred
+              #[]
+          let planning : Array (Informal.Realizations.RealizationKey × Informal.Realizations.Context) :=
+            if uses.any (·.source == base.keyFor `proof) && !roles.contains .proof then
+              #[(base.keyFor `proof, context)]
+            else
+              #[]
+          let autoDeps : Array Informal.SourceData.AutoDepSpec :=
+            if autoDepsEnabled then
+              #[{
+                base
+                decls := #[{ name := decl, bodyRole := bodyRole.toName }]
+                expandHelpers
+              }]
+            else
+              #[]
 
           let extRef ← Informal.registerExternalRefAtCurrentDir opts
             (Informal.Data.ExternalRef.ofName decl .blueprintAttr)
@@ -141,8 +162,8 @@ def elabBlueprintAttach : CommandElab := fun stx => do
             }
             label
             nativeAssociations := #[{
-              realization := ⟨label, `lean⟩
-              context := ⟨`lean, project⟩
+              realization := base
+              context
               placement := `statement
               reference := extRef
             }]
@@ -150,7 +171,9 @@ def elabBlueprintAttach : CommandElab := fun stx => do
             source
           }
           let _ ← Informal.Environment.contributeRecord fact {
+            planning
             uses
+            autoDeps
           }
   | _ => throwUnsupportedSyntax
 
