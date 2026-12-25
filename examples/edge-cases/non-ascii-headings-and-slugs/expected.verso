@@ -1,0 +1,49 @@
+# 引言
+%%%
+tag := "u-ceeeed3cf2d8"
+file := "u-ceeeed3cf2d8"
+%%%
+
+详见{ref "u-5eee92415e22"}[预备]与{ref "sec-a-u-4348e85786b1"}[后续]。
+
+:::div "sec:b"
+锚点内容。
+:::
+
+# 预备
+%%%
+tag := "u-5eee92415e22"
+file := "u-5eee92415e22"
+%%%
+
+回到{ref "u-ceeeed3cf2d8"}[引言]。
+
+# 这是一个超过九十个汉字的非常长的中文标题用来验证多页网页生成时目录名长度受控不会触发文件系统名称过长错误同时保证与所有同级章节目录名唯一且不互相覆盖并可正常交叉引用
+%%%
+tag := "u-51e89bfd839d"
+file := "u-51e89bfd839d"
+%%%
+
+正文。
+
+# C++
+%%%
+tag := "sec:a"
+%%%
+
+第一个符号标题。
+
+# C==
+%%%
+tag := "sec-a-u-4348e85786b1"
+file := "sec-a-u-4348e85786b1"
+%%%
+
+第二个符号标题，回到{ref "sec:a"}[C++]。
+
+# Cross-Domain
+%%%
+tag := "sec-b-u-03fbd39e7e66"
+%%%
+
+跨标签域冲突测试，见{ref "sec-b-u-03fbd39e7e66"}[Cross-Domain]与{ref "sec:b" (domain := pandocAnchor)}[锚点]。

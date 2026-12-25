@@ -16,7 +16,8 @@
 
 # 中文节
 %%%
-tag := "sec-中文"
+tag := "sec-u-1dac8713f36f"
+file := "sec-u-1dac8713f36f"
 %%%
 
-{ref "sec-中文"}[jump]
+{ref "sec-u-1dac8713f36f"}[jump]

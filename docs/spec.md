@@ -58,6 +58,11 @@ Line 2
 
 Top-level `Header`s emit native `#` headings, flattening skipped levels to satisfy Verso's strict section hierarchy. Non-empty `id` emits `tag := "<id>"` in a Verso metadata block (`%%% ... %%%`), and class `unnumbered` emits `number := false`. Headings nested inside a block (which Verso disallows) degrade to bold paragraphs (`*...*`), wrapped in `{span}` if attributed.
 
+Because Verso's `Slug.asSlug` only preserves ASCII `[A-Za-z0-9_-]` and collapses other characters to `"___"` without deduplicating `providedTag` or multi-page HTML directory names:
+
+- Top-level `Header` IDs that contain non-ASCII bytes, exceed 120 slug bytes, or collide with another anchor's Verso slug are deterministically encoded into a bounded ASCII slug (`<ascii-prefix>-u-<sha1[:12]>` or `u-<sha1[:12]>`) applied consistently to both `tag :=` and matching `{ref}` links. Pure ASCII non-colliding IDs are preserved verbatim.
+- Top-level `Header`s whose title contains non-ASCII bytes, yields an empty or overlong (`> 120` byte) Verso slug, or collides with a sibling heading's output directory emit a unique, bounded ASCII `file := "..."` field (reusing a safe `tag` when available) so multi-page HTML builds neither hit `ENAMETOOLONG` nor overwrite sibling pages.
+
 **Pandoc Markdown**
 
 ```markdown

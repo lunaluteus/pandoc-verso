@@ -141,6 +141,65 @@ local function escape_url(url)
   end))
 end
 
+-- Exact mirror of Verso's `MultiVerso.Slug.asSlug` (`Slug.lean`), used to detect
+-- lossy slug collisions and overlong path segments before Verso traversal runs.
+local VERSO_SLUG_MANGLE = {
+  [0x3C] = "_LT_",     -- '<'
+  [0x3E] = "_GT_",     -- '>'
+  [0x3B] = "_SEMI_",   -- ';'
+  [0x2039] = "_FLQ_",  -- '‹'
+  [0x203A] = "_FRQ_",  -- '›'
+  [0x00AB] = "_FLQQ_", -- '«'
+  [0x00BB] = "_FLQQ_", -- '»'
+  [0x27E8] = "_LANGLE_", -- '⟨'
+  [0x27E9] = "_RANGLE_", -- '⟩'
+  [0x28] = "_LPAR_",   -- '('
+  [0x29] = "_RPAR_",   -- ')'
+  [0x5B] = "_LSQ_",    -- '['
+  [0x5D] = "_RSQ_",    -- ']'
+  [0x2192] = "_ARR_",    -- '→'
+  [0x21A6] = "_MAPSTO_", -- '↦'
+  [0x22A2] = "_VDASH_",  -- '⊢'
+}
+
+local function verso_slug(s)
+  local parts = {}
+  for _, cp in utf8.codes(s) do
+    if (cp >= 0x61 and cp <= 0x7A)
+      or (cp >= 0x41 and cp <= 0x5A)
+      or (cp >= 0x30 and cp <= 0x39)
+      or cp == 0x2D or cp == 0x5F
+    then
+      parts[#parts + 1] = string.char(cp)
+    elseif cp == 0x20 or (cp >= 0x09 and cp <= 0x0D) or cp == 0xA0 then
+      parts[#parts + 1] = "-"
+    else
+      parts[#parts + 1] = VERSO_SLUG_MANGLE[cp] or "___"
+    end
+  end
+  return table.concat(parts)
+end
+
+-- Deterministically encode an arbitrary string into a short, portable,
+-- Verso-slug-invariant ASCII identifier (`[A-Za-z0-9_-]+`, <= 47 bytes).
+local MAX_SLUG_BYTES = 120
+
+local function ascii_safe_slug(s)
+  local ascii_prefix = s:gsub("[^A-Za-z0-9_-]+", "-"):gsub("^[-_]+", ""):gsub("[-_]+$", "")
+  if #ascii_prefix > 32 then
+    ascii_prefix = ascii_prefix:sub(1, 32):gsub("[-_]+$", "")
+  end
+  local digest = pandoc.utils.sha1(s):sub(1, 12)
+  if ascii_prefix ~= "" then
+    return ascii_prefix .. "-u-" .. digest
+  end
+  return "u-" .. digest
+end
+
+local function has_non_ascii(s)
+  return s:find("[\128-\255]") ~= nil
+end
+
 -- Strip LaTeX `\label{...}` macros from a Pandoc `Math` string and return
 -- `(cleaned_text, labels)`. Pandoc's LaTeX reader leaves `\label` inside
 -- `Math.text`, where Verso's KaTeX renderer rejects it and `#fragment` refs
@@ -215,7 +274,10 @@ function M.make_writer(overrides)
       id_prefix = id_prefix, -- optional prefix from Pandoc's `--id-prefix`
       notes = {},          -- footnote bodies accumulated during rendering, emitted at doc end
       header_stack = {},   -- active Pandoc heading levels, flattened into Verso `#` depth
+      sibling_files = { [0] = {} }, -- per-parent claimed HTML output directory slugs
       anchor_kinds = {},   -- pre-scan index: id -> "section" (top-level Header) | "anchor"
+      section_tags = {},   -- pre-scan index: raw top-level Header id -> Verso-safe emitted tag
+      used_section_slugs = {}, -- Verso `asSlug` values already claimed by top-level Header tags
       seen_anchors = {},   -- render-time dedup set: ids already claimed by `claim_anchor`
       degradations = {},   -- count-based summary of lossy degradations emitted at doc end
       top_level = true,    -- false inside nested blocks (Verso disallows nested `#` headers)
@@ -236,9 +298,50 @@ function M.make_writer(overrides)
     -- forward and unprefixed `#fragment` links target the exact Verso domain.
     -- First occurrence wins, matching `claim_anchor` during rendering.
 
+    -- Apply `ctx.id_prefix` (`--id-prefix`) verbatim to a declared ID.
+    local function prefix_id(id)
+      if ctx.id_prefix == "" or id == "" then
+        return id
+      end
+      return ctx.id_prefix .. id
+    end
+    ctx.prefix_id = prefix_id
+
+    -- Resolve the Verso-safe `tag :=` string for a top-level Header ID during pre-scan.
+    -- Pure ASCII IDs within `MAX_SLUG_BYTES` whose Verso slug does not collide are kept
+    -- verbatim; non-ASCII, overlong, or slug-colliding IDs are deterministically encoded.
+    local function register_section_tag(raw_id)
+      local prefixed = prefix_id(raw_id)
+      local candidate = prefixed
+      if has_non_ascii(prefixed) or #verso_slug(prefixed) > MAX_SLUG_BYTES then
+        candidate = ascii_safe_slug(prefixed)
+      end
+      local slug = verso_slug(candidate)
+      if ctx.used_section_slugs[slug] then
+        candidate = ascii_safe_slug(prefixed)
+        slug = verso_slug(candidate)
+        local n = 2
+        while ctx.used_section_slugs[slug] do
+          candidate = ascii_safe_slug(prefixed) .. "-" .. tostring(n)
+          slug = verso_slug(candidate)
+          n = n + 1
+        end
+      end
+      ctx.used_section_slugs[slug] = true
+      ctx.section_tags[raw_id] = candidate
+    end
+
+    local section_ids = {}
     local function record_anchor_kind(id, kind)
       if id and id ~= "" and ctx.anchor_kinds[id] == nil then
         ctx.anchor_kinds[id] = kind
+        if kind == "section" then
+          section_ids[#section_ids + 1] = id
+        else
+          -- Reserve non-section anchor slugs too, because Verso's `providedTag` and
+          -- `externalTag` draw from a single shared `TraverseState.tags` table.
+          ctx.used_section_slugs[verso_slug(prefix_id(id))] = true
+        end
       end
     end
 
@@ -280,6 +383,9 @@ function M.make_writer(overrides)
         pandoc.Blocks({ el }):walk(nested_walker)
       end
     end
+    for _, raw_id in ipairs(section_ids) do
+      register_section_tag(raw_id)
+    end
 
     -- =========================================================================
     -- Pass 2: Rendering
@@ -287,23 +393,14 @@ function M.make_writer(overrides)
 
     local render_blocks, render_block, render_inlines, render_inline
 
-    -- Apply `ctx.id_prefix` (`--id-prefix`) verbatim to a declared ID.
-    local function prefix_id(id)
-      if ctx.id_prefix == "" or id == "" then
-        return id
-      end
-      return ctx.id_prefix .. id
-    end
-    ctx.prefix_id = prefix_id
-
     -- Resolve an intra-document `#fragment` link:
     --   1. Declared anchors use their exact pre-scanned domain (`section` vs `pandocAnchor`),
-    --      applying `id_prefix` to match their emitted declarations.
+    --      using the sanitized section tag for top-level `Header`s and `id_prefix` for anchors.
     --   2. Unresolved/external fragments stay unprefixed and fall back to the `sec-`/`sec:` heuristic.
     local function default_link_ref(fragment, shown)
       local kind = ctx.anchor_kinds[fragment]
       if kind == "section" then
-        return make_role("ref " .. quote_lean_string(prefix_id(fragment)), shown)
+        return make_role("ref " .. quote_lean_string(ctx.section_tags[fragment] or prefix_id(fragment)), shown)
       end
       if kind == "anchor" then
         return make_role("ref " .. quote_lean_string(prefix_id(fragment)) .. " (domain := pandocAnchor)", shown)
@@ -694,6 +791,7 @@ function M.make_writer(overrides)
         return table.concat(entries, "\n\n")
       end,
       Header = function(el)
+        local raw_id = el.attr.identifier
         local attr = claim_anchor(el.attr)
         local text = render_inlines(el.content)
         if not ctx.top_level then
@@ -701,17 +799,53 @@ function M.make_writer(overrides)
           return wrap_span(attr, wrap_delimited("*", text))
         end
         while #ctx.header_stack > 0 and ctx.header_stack[#ctx.header_stack] >= el.level do
+          ctx.sibling_files[#ctx.header_stack] = nil
           table.remove(ctx.header_stack)
         end
         local expected_level = #ctx.header_stack == 0 and 1 or (ctx.header_stack[#ctx.header_stack] + 1)
         if el.level > expected_level then
           note_degradation("skipped Header level")
         end
+        local parent_depth = #ctx.header_stack
+        local siblings = ctx.sibling_files[parent_depth]
+        if not siblings then
+          siblings = {}
+          ctx.sibling_files[parent_depth] = siblings
+        end
         ctx.header_stack[#ctx.header_stack + 1] = el.level
+        ctx.sibling_files[#ctx.header_stack] = {}
         local out = string.rep("#", #ctx.header_stack) .. " " .. text
         local meta_lines = {}
+        local emitted_tag = ""
         if attr.identifier ~= "" then
-          meta_lines[#meta_lines + 1] = "tag := " .. quote_lean_string(attr.identifier)
+          emitted_tag = ctx.section_tags[raw_id] or attr.identifier
+          meta_lines[#meta_lines + 1] = "tag := " .. quote_lean_string(emitted_tag)
+        end
+        local plain_title = pandoc.utils.stringify(el.content)
+        local title_slug = verso_slug(plain_title)
+        local needs_file = has_non_ascii(plain_title)
+          or title_slug == ""
+          or #title_slug > MAX_SLUG_BYTES
+          or siblings[title_slug] ~= nil
+        if needs_file then
+          local base
+          if emitted_tag ~= "" and emitted_tag:match("^[A-Za-z0-9_-]+$") and #emitted_tag <= 80 then
+            base = emitted_tag
+          elseif emitted_tag ~= "" then
+            base = ascii_safe_slug(emitted_tag)
+          else
+            base = ascii_safe_slug(plain_title)
+          end
+          local chosen = base
+          local n = 2
+          while siblings[chosen] do
+            chosen = base .. "-" .. tostring(n)
+            n = n + 1
+          end
+          siblings[chosen] = true
+          meta_lines[#meta_lines + 1] = "file := " .. quote_lean_string(chosen)
+        else
+          siblings[title_slug] = true
         end
         if el.classes:includes("unnumbered") then
           meta_lines[#meta_lines + 1] = "number := false"
