@@ -1,0 +1,33 @@
+\documentclass{article}
+\usepackage{amsmath,amsthm}
+\newtheorem{theorem}{Theorem}
+\newcommand{\KL}{\mathrm{KL}}
+
+\title{Manual Bibliography}
+
+\begin{document}
+
+% \begin{thebibliography}{9}
+% \bibitem{IGNORED} Commented-out bibliography must not be parsed.
+% \end{thebibliography}
+
+See \cite[Theorem 3.4]{OAI}, \cite{KL, Bjorner}, and \cite[see][Section 2]{KL}.\footnote{Compare \cite[Ch.~5]{Bjorner}.}
+Verbatim \verb|\begin{thebibliography}{9}| stays literal.
+
+\begin{theorem}\label{thm:main}
+By \cite{Elias}, the $\KL$ polynomial is well-defined.
+\end{theorem}
+
+\begin{proof}
+Follows from \cite[Theorem 3.4]{OAI} and Theorem~\ref{thm:main}.
+\end{proof}
+
+\begin{thebibliography}{99}
+\small
+\bibitem{OAI} OpenAI, \emph{Combinatorial invariance of $\KL$ polynomials}, 2026.
+\bibitem[KL79]{KL} D. Kazhdan and G. Lusztig, \newblock \emph{Representations of Coxeter groups and Hecke algebras}, Invent. Math. 53 (1979), 165--184.
+\bibitem[B--B]{Bjorner} A. Bj\"orner and F. Brenti, \emph{Combinatorics of Coxeter Groups}, Springer, 2005.
+\bibitem{Elias} B. Elias and G. Williamson, \emph{The Hodge theory of Soergel bimodules}, building on \cite{KL}, Ann. of Math. 180 (2014).
+\end{thebibliography}
+
+\end{document}

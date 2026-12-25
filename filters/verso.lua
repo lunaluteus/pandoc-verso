@@ -399,6 +399,40 @@ function M.make_writer(overrides)
         return "“" .. inner .. "”"
       end,
       Cite = function(el)
+        if #el.citations > 0 and #el.content == 1
+          and el.content[1].t == "RawInline" and el.content[1].format == "latex" then
+          local pieces = {}
+          local has_unresolved = false
+          for _, cit in ipairs(el.citations) do
+            local entry = {}
+            local prefix = render_inlines(cit.prefix)
+            if prefix ~= "" then
+              entry[#entry + 1] = prefix .. " "
+            end
+            local ref_id = "ref-" .. cit.id
+            local key_text = escape_verso_text(cit.id)
+            if ctx.anchor_kinds[ref_id] ~= nil then
+              if overrides.resolve_link then
+                entry[#entry + 1] = overrides.resolve_link(ref_id, key_text, ctx, default_link_ref)
+              else
+                entry[#entry + 1] = default_link_ref(ref_id, key_text)
+              end
+            else
+              has_unresolved = true
+              entry[#entry + 1] = key_text
+            end
+            local suffix = render_inlines(cit.suffix)
+            if suffix ~= "" then
+              local sep = suffix:match("^[,;.:]") and "" or ", "
+              entry[#entry + 1] = sep .. suffix
+            end
+            pieces[#pieces + 1] = table.concat(entry)
+          end
+          if has_unresolved then
+            note_degradation("unresolved Cite")
+          end
+          return "\\[" .. table.concat(pieces, ", ") .. "\\]"
+        end
         return render_inlines(el.content)
       end,
       Span = function(el)

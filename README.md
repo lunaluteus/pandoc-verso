@@ -10,6 +10,9 @@ Requires **Pandoc 3.x** (tested with Pandoc 3.14).
 # Convert Markdown or LaTeX directly into a Verso body fragment
 pandoc --from=markdown --to=filters/verso.lua example.md
 
+# Convert LaTeX with manual `thebibliography` / `\bibitem` citations into VersoBlueprint
+pandoc --from=filters/latex-thebibliography.lua --to=filters/verso-blueprint.lua paper.tex
+
 # Convert Pandoc JSON into a VersoBlueprint body fragment
 pandoc --from=json --to=filters/verso-blueprint.lua notes.json
 

@@ -247,7 +247,7 @@ Table caption
 - `Math` → `` $`...` `` (`InlineMath`) / `` $$`...` `` (`DisplayMath`), matching Verso's math syntax. Any LaTeX `\label{<id>}` commands left inside `Math` text by Pandoc's LaTeX reader are stripped and wrapped in `{span "<id>"}` anchors so KaTeX renders cleanly and `#<id>` equation references resolve in `pandocAnchor`.
 - Adjacent backtick-delimited spans (e.g. `Code` + `Code` or `Math` + `Code`) are separated by a space so Verso's lexer does not merge touching backticks.
 - `Quoted` → `‘...’` / `“...”`.
-- `Cite` → unwraps and converts its rendered inline content.
+- `Cite` → unwraps and converts its rendered inline content. If a `Cite` carries only an unresolved raw LaTeX fallback (as emitted by Pandoc's built-in LaTeX reader without `--citeproc`), `verso.lua` formats its structured `citations` as readable bracketed citations (`[key, suffix]`, linking to `ref-<key>` when that anchor exists) instead of emitting raw `\cite{...}` as inline code, and records a `unresolved Cite` degradation warning.
 - `LineBreak` → space; `Superscript`, `Subscript`, `Strikeout`, `Underline`, `SmallCaps` → unwrap text (formatting dropped, as Verso has no native equivalents).
 
 **Pandoc Markdown**
@@ -379,3 +379,15 @@ Options may appear in any order and are all optional:
 - Metadata is contributed into `VersoBlueprint`'s environment via `Informal.Environment.contributeRecord` / `contribute`, merging cleanly with the statement and proof prose emitted by `verso-blueprint.lua`.
 
 See [`examples/edge-cases/blueprint-attach/expected.lean`](../examples/edge-cases/blueprint-attach/expected.lean) for a complete runnable example.
+
+---
+
+## `filters/latex-thebibliography.lua`: LaTeX `thebibliography` reader
+
+Pandoc's built-in LaTeX reader discards `\bibitem` keys and optional labels ([jgm/pandoc#11779](https://github.com/jgm/pandoc/issues/11779)), disconnecting `\cite` commands from manually written `thebibliography` blocks. `filters/latex-thebibliography.lua` is a Pandoc 3 custom Lua reader wrapping the native LaTeX reader so that:
+
+- Each `\begin{thebibliography}...\end{thebibliography}` environment (outside `%` comments, verbatim blocks, and preamble macro definitions) becomes a `Div#refs.references.csl-bib-body` containing one `Div#ref-<key>.csl-entry` per `\bibitem`, prefixed with `[n]` or its parsed optional `[label]` while preserving standard LaTeX sequential numbering and preamble macro expansion.
+- Every `\cite` referencing those keys resolves into clickable `#ref-<key>` links inside the `Cite` node (preserving prefixes, suffixes, and multi-citations), which `verso.lua` and `verso-blueprint.lua` render as `{ref "ref-<key>" (domain := pandocAnchor)}[label]` (automatically honoring `--id-prefix`).
+- Duplicate `\bibitem` keys and unresolved citation keys emit `pandoc.log.warn` diagnostics. Documents without `thebibliography` pass through identically to Pandoc's built-in `latex` reader.
+
+See [`examples/edge-cases/latex-thebibliography/`](../examples/edge-cases/latex-thebibliography/) for a complete test suite covering direct, JSON, `--id-prefix`, and fallback workflows.
